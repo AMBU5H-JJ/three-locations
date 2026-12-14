@@ -18,5 +18,5 @@ for file in "${deps[@]}"; do
     fi
 done
 echo "android_resource_apk=$PWD/build/three-locations.apk" > "$out/com/android/tools/test_config.properties"
-java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -proc:none -d "$out" -cp "$cp" src/*.java tests/jvm/ActivityTest.java
+java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -proc:none -d "$out" -cp "$cp" build/R.java src/*.java tests/jvm/ActivityTest.java
 java -XX:TieredStopAtLevel=1 -cp "$cp" -Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2 "$@" org.junit.runner.JUnitCore app.threelocations.ActivityTest

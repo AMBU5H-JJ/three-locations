@@ -12,10 +12,12 @@ compile() {
 }
 compile -d "$work/test" src/{Geo,Meeting,CityIndex}.java tests/GeoTest.java
 java -cp "$work/test" app.threelocations.GeoTest
-compile -classpath "$platform" -d "$work/classes" src/*.java
-d8 --min-api 26 --lib "$platform" --output "$work" "$work"/classes/app/threelocations/*.class
 aapt2 compile --dir res -o "$work/resources.zip"
-aapt2 link -A assets "$work/resources.zip" -I "$platform" --manifest AndroidManifest.xml -o "$work/app.apk"
+aapt2 link -A assets "$work/resources.zip" -I "$platform" --manifest AndroidManifest.xml \
+    --java "$work/generated" -o "$work/app.apk"
+resources="$work/generated/app/threelocations/R.java"
+compile -classpath "$platform" -d "$work/classes" "$resources" src/*.java
+d8 --min-api 26 --lib "$platform" --output "$work" "$work"/classes/app/threelocations/*.class
 (cd "$work" && zip -q app.apk classes.dex && zipalign -f 4 app.apk aligned.apk)
 key="$PWD/build/debug.keystore"
 if [[ ! -f "$key" ]]; then
@@ -24,4 +26,5 @@ if [[ ! -f "$key" ]]; then
 fi
 apksigner sign --ks "$key" --ks-pass pass:android --out "$work/three-locations.apk" "$work/aligned.apk"
 apksigner verify --verbose "$work/three-locations.apk"
+cp "$resources" build/R.java
 mv "$work/three-locations.apk" build/three-locations.apk
