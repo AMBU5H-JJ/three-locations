@@ -15,7 +15,7 @@ final class MapView extends View {
     final Matrix matrix = new Matrix();
     final GestureDetector gestures;
     final ScaleGestureDetector pinch;
-    double cx = Geo.x(113), cy = Geo.y(32), zoom = 4;
+    double cx = Geo.x(116), cy = Geo.y(32), zoom = 4;
     private boolean settled = true, multi;
     private final Runnable settle = () -> { settled = true; invalidate(); };
 
@@ -97,7 +97,7 @@ final class MapView extends View {
             top = Math.min(top, Geo.y(p.lat));
             bottom = Math.max(bottom, Geo.y(p.lat));
         }
-        if (n==0) { zoom = 4; move(Geo.x(113),Geo.y(32)); return; }
+        if (n==0) { zoom = 4; move(Geo.x(116),Geo.y(32)); return; }
         Arrays.sort(xs,0,n);
         double gap = 0, first = 0;
         for (int i=0; i<n; i++) {
@@ -105,7 +105,7 @@ final class MapView extends View {
             if (next-xs[i] > gap) { gap = next-xs[i]; first = next; }
         }
         double width = Math.max(.0001,1-gap), height = Math.max(.0001,bottom-top);
-        double size = Math.min(Math.max(40,getWidth()/dp-80)/width, Math.max(40,getHeight()/dp-100)/height);
+        double size = Math.min(Math.max(40,getWidth()/dp-156)/width, Math.max(40,getHeight()/dp-100)/height);
         if (n>1) zoom = Math.max(-1, Math.min(16, Math.log(size/256)/Math.log(2)));
         move(first+(1-gap)/2,(top+bottom)/2);
     }
@@ -135,6 +135,10 @@ final class MapView extends View {
         paint.setTextSize(12*dp);
         paint.setTextAlign(Paint.Align.LEFT);
         ArrayList<RectF> labels = new ArrayList<>();
+        labels.add(new RectF(getWidth()-62*dp,getHeight()/2f-48*dp,getWidth(),getHeight()/2f+48*dp));
+        for (Geo p : host.meeting.points) if (p != null) {
+            labels.add(new RectF(px(p)-18*dp,py(p)-18*dp,px(p)+18*dp,py(p)+18*dp));
+        }
         int count = Math.min(host.atlas.cities.size(), (int)(150*Math.pow(2,zoom)));
         for (int i=0; i<count; i++) {
             Geo city = host.atlas.cities.get(i);
@@ -142,6 +146,7 @@ final class MapView extends View {
             if (x<0 || y<0 || x>getWidth() || y>getHeight()) continue;
             String name = host.atlas.names.get(i);
             RectF box = new RectF(x-6*dp,y-15*dp,x+paint.measureText(name)+12*dp,y+15*dp);
+            if (box.left<0 || box.top<0 || box.right>getWidth() || box.bottom>getHeight()-12*dp) continue;
             boolean free=true;
             for (RectF r:labels) if (RectF.intersects(box,r)) { free=false; break; }
             if (!free) continue;

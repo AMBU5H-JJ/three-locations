@@ -24,14 +24,20 @@ jobs:
           mkdir -p build
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools 2>&1 | tee build/sdk.log
           bash build.sh 2>&1 | tee build/build.log
+      - name: Android view tests on JVM
+        shell: bash
+        run: bash tests/jvm/run.sh 2>&1 | tee build/jvm.log
       - name: Enable emulator acceleration
-        run: sudo chmod 666 /dev/kvm
+        run: |
+          if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash -o pipefail -c 'python3 tests/ui.py 2>&1 | tee build/ui.log'
+          script: bash -o pipefail -c 'python3 -u tests/ui.py 2>&1 | tee build/ui.log'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
