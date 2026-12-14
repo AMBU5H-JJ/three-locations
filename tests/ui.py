@@ -1,44 +1,85 @@
+"""Exercise real map taps on one connected Android emulator."""
 import re
 import subprocess
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+PACKAGE = "app.threelocations"
+BUILD = Path("build")
 
-def adb(*args):
-    return subprocess.check_output(["adb", *args], timeout=30)
+
+def adb(*args, timeout=120):
+    return subprocess.check_output(["adb", *map(str, args)], timeout=timeout)
 
 
 def screenshot(name):
     data = adb("exec-out", "screencap", "-p")
     if not data.startswith(b"\x89PNG"):
         raise RuntimeError("Invalid screenshot")
-    Path(f"build/{name}.png").write_bytes(data)
+    (BUILD / f"{name}.png").write_bytes(data)
 
 
-def button(label):
-    for _ in range(8):
+def snapshot(expected):
+    for _ in range(6):
         adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-        root = ET.fromstring(adb("exec-out", "cat", "/sdcard/window.xml"))
-        for node in root.iter("node"):
-            if node.get("text") == label and node.get("package") == package:
-                return map(int, re.findall(r"\d+", node.get("bounds")))
-        time.sleep(0.5)
-    raise AssertionError(label)
+        xml = adb("exec-out", "cat", "/sdcard/window.xml")
+        nodes = [n for n in ET.fromstring(xml).iter("node") if n.get("package") == PACKAGE]
+        if any(n.get("text") == expected for n in nodes):
+            print("Found", expected, flush=True)
+            return nodes
+        time.sleep(1)
+    raise AssertionError((expected, [n.get("text") for n in nodes]))
 
 
-package = "app.threelocations.demo"
-try:
-    print(adb("install", "-r", "build/demo.apk").decode())
-    print(adb("shell", "am", "start", "-W", "-S", "-n", package + "/.MainActivity").decode())
-    left, top, right, bottom = button("Clicks: 0")
-    screenshot("before")
-    adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
-    button("Clicks: 1")
-    screenshot("after")
+def tap(nodes, label, x=.5, y=.5):
+    n = next(n for n in nodes if label in (n.get("text"), n.get("content-desc")))
+    l, t, r, b = map(int, re.findall(r"-?\d+", n.get("bounds")))
+    adb("shell", "input", "tap", int(l+x*(r-l)), int(t+y*(b-t)))
+    time.sleep(.8)
+
+
+def distances(nodes):
+    result = [n.get("text") for n in nodes if n.get("text").endswith((" 公里", " 米"))]
+    if len(result) != 2 or "0 米" in result:
+        raise AssertionError(result)
+    return result
+
+
+def run():
+    print(adb("install", "-r", BUILD / "three-locations.apk", timeout=240).decode())
+    print(adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity").decode())
+    nodes = snapshot("等待选点")
+    screenshot("01-start")
+    for x, y, expected in [
+        (.25, .33, "点击地图设置对方出发点 · 直线距离"),
+        (.70, .35, "点击地图设置见面地点 · 直线距离"),
+        (.51, .72, "直线距离已更新 · 点下方位置可重选"),
+    ]:
+        tap(nodes, "地图选点", x, y)
+        nodes = snapshot(expected)
+    first = distances(nodes)
+    screenshot("02-result")
+    tap(nodes, "见面地点")
+    nodes = snapshot("点击地图设置见面地点 · 直线距离")
+    tap(nodes, "地图选点", .24, .68)
+    nodes = snapshot("直线距离已更新 · 点下方位置可重选")
+    if any(a == b for a, b in zip(first, distances(nodes))):
+        raise AssertionError("Distances did not refresh")
+    screenshot("03-edited")
+    tap(nodes, "清空")
+    tap(snapshot("清空位置"), "清空位置")
+    nodes = snapshot("等待选点")
+    if sum(n.get("text") == "—" for n in nodes) != 2:
+        raise AssertionError("Reset failed")
     print("UI test passed")
-except Exception:
-    screenshot("failure")
-    raise
-finally:
-    Path("build/logcat.log").write_bytes(adb("logcat", "-d", "-t", "2000"))
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception:
+        screenshot("failure")
+        raise
+    finally:
+        (BUILD / "logcat.log").write_bytes(adb("logcat", "-d", "-t", "2000"))
