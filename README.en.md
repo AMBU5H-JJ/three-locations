@@ -110,4 +110,4 @@ The UI test installs and cold-starts the APK, finds the map bounds in the UI hie
 
 ## Phosphor artwork
 
-[Full icon](artwork/phosphor-full.png) · [Close-up](artwork/phosphor-close.png) · [Bilingual banner](artwork/banner.png) · [Social preview](artwork/social-preview.png)
+[Full icon](artwork/phosphor-full.png) · [Close-up](artwork/phosphor-close.png) · [Repository banner](artwork/banner.png) · [Social preview](artwork/social-preview.png)

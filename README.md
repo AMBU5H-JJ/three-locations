@@ -108,4 +108,4 @@ UI 测试安装 APK、冷启动、从 UI 层级读取地图边界、模拟三次
 
 ## Phosphor 图稿
 
-[完整图标](artwork/phosphor-full.png) · [放大图标](artwork/phosphor-close.png) · [双语横幅](artwork/banner.png) · [分享预览图](artwork/social-preview.png)
+[完整图标](artwork/phosphor-full.png) · [放大图标](artwork/phosphor-close.png) · [仓库横幅](artwork/banner.png) · [分享预览图](artwork/social-preview.png)
