@@ -60,11 +60,88 @@ public class ActivityTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
+    private void selectLayer(int which) {
+        activity.online.performClick();
+        AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
+        android.widget.ListView choices=dialog.getListView();
+        choices.performItemClick(choices.getAdapter().getView(which,null,choices),which,which);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void vectorStreetMap() throws Exception {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        root=activity.findViewById(android.R.id.content);
+        MapView map=activity.map;
+        map.tiles.select(Tiles.VECTOR);
+        map.move(8711.0/16384,5745.0/16384);
+        map.zoom=16;
+        final String base="https://tiles.openfreemap.org/planet/test/";
+        map.tiles.source=url -> {
+            if (url.equals("https://tiles.openfreemap.org/planet"))
+                return ("{\"maxzoom\":14,\"tiles\":[\""+base+"{z}/{x}/{y}.pbf\"]}").getBytes("UTF-8");
+            assertTrue(url.startsWith(base));
+            String path=url.substring(base.length()).replace('/','-');
+            return Tiles.read(new java.io.FileInputStream("tests/data/"+path+".gz"));
+        };
+        int vertices=0,labels=0;
+        for (int x=8710;x<=8711;x++) for(int y=5744;y<=5745;y++) {
+            String key="14/"+x+"/"+y+".pbf";
+            VectorTile tile=map.tiles.loadVector(key);
+            assertNotNull(tile.paths[VectorTile.BUILDING]);
+            assertNotNull(tile.paths[VectorTile.ROAD]);
+            assertSame(tile,map.tiles.cached(14,x,y));
+            vertices+=tile.vertices;
+            labels+=tile.labels.size();
+        }
+        System.out.println("4 OpenMapTiles fixtures: "+vertices+" vertices, "+labels+" labels");
+        assertTrue(vertices>10000 && labels>100);
+        draw("vector-seams");
+        assertFalse(map.tiles.loadingFrame);
+        map.zoom=15;
+        draw("vector-cached");
+        assertTrue(map.tiles.loadingFrame);
+        map.move(8710.55/16384,5744.8/16384);
+        map.zoom=17;
+        assertEquals(14,map.vectorZoom());
+        draw("vector-streets");
+        Geo center=Geo.fromWorld(map.cx,map.cy);
+        map.scale(1,map.getWidth()/2f,map.getHeight()/2f);
+        assertEquals(14,map.vectorZoom());
+        assertEquals(map.getWidth()/2f,map.px(center),.01f);
+        assertEquals(map.getHeight()/2f,map.py(center),.01f);
+        draw("vector-zoom");
+        tap(.23f,.31f);
+        tap(.72f,.38f);
+        tap(.48f,.73f);
+        assertEquals(-1,activity.meeting.active);
+        assertTrue(activity.meeting.points[0].km(activity.meeting.points[2])>0);
+        draw("vector-meeting");
+        String distance=activity.meeting.distance(0);
+        double x=map.cx;
+        selectLayer(Tiles.RASTER);
+        assertEquals(Tiles.RASTER,map.tiles.mode());
+        selectLayer(Tiles.OFFLINE);
+        assertEquals(Tiles.OFFLINE,map.tiles.mode());
+        assertEquals(distance,activity.meeting.distance(0));
+        assertEquals(x,map.cx,0);
+    }
+
+    @Test public void vectorFormatChecks() throws Exception {
+        org.json.JSONObject catalog=new org.json.JSONObject();
+        catalog.put("tiles",new org.json.JSONArray().put("https://tiles.openfreemap.org/planet/version/{z}/{x}/{y}.pbf"));
+        assertEquals("https://tiles.openfreemap.org/planet/version/",Tiles.template(catalog));
+        catalog.put("tiles",new org.json.JSONArray().put("https://example.org/{z}/{x}/{y}.pbf"));
+        assertThrows(java.io.IOException.class,() -> Tiles.template(catalog));
+        assertThrows(java.io.IOException.class,() -> VectorTile.decode(new byte[]{26,8,10,1}));
+        assertThrows(java.io.IOException.class,() -> VectorTile.decode(new byte[]{26,1,-1}));
+        assertEquals(0,VectorTile.decode(new byte[0]).vertices);
+    }
+
     @Test public void coordinateEntryAndDefaultMap() {
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
         assertTrue(activity.map.tiles.enabled());
-        activity.online.performClick();
-        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(Tiles.VECTOR,activity.map.tiles.mode());
+        selectLayer(Tiles.OFFLINE);
         assertFalse(activity.map.tiles.enabled());
         input(0,"91","0");
         assertNull(activity.meeting.points[0]);

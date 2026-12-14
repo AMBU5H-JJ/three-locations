@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
         LinearLayout bar = stack(false);
         bar.setPadding(dp(14),0,dp(6),0);
         bar.addView(text("三个位置",21,INK,true),fill());
-        online = action("街道图",v -> switchMap());
+        online = action("矢量图",v -> switchMap());
         bar.addView(online);
         bar.addView(action("总览",v -> map.fit()));
         bar.addView(action("清空",v -> new AlertDialog.Builder(this)
@@ -166,10 +166,11 @@ public final class MainActivity extends Activity {
             map.cx=state.getDouble("x");
             map.cy=state.getDouble("y");
             map.zoom=state.getDouble("zoom");
-            map.tiles.enable(state.getBoolean("online"));
+            map.tiles.select(state.getInt("layer",Tiles.VECTOR));
             autoLocate=state.getBoolean("autoLocate");
         } else {
-            map.tiles.enable(getPreferences(MODE_PRIVATE).getBoolean("streets",true));
+            android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
+            map.tiles.select(prefs.getInt("layer",prefs.getBoolean("streets",true) ? Tiles.VECTOR : Tiles.OFFLINE));
             autoLocate=true;
         }
         refresh();
@@ -238,7 +239,7 @@ public final class MainActivity extends Activity {
     }
 
     void refresh() {
-        online.setText(map.tiles.enabled() ? "离线图" : "街道图");
+        online.setText(new String[]{"矢量图 ▾","标准图 ▾","离线图 ▾"}[map.tiles.mode()]);
         int a=meeting.active;
         hint.setText(a<0 ? "直线距离已更新 · 点下方位置可重选" : "点击地图设置"+ROLES[a]+" · 直线距离");
         for (int i=0; i<3; i++) {
@@ -253,11 +254,17 @@ public final class MainActivity extends Activity {
     }
 
     void switchMap() {
-        boolean enable = !map.tiles.enabled();
-        map.tiles.enable(enable);
-        getPreferences(MODE_PRIVATE).edit().putBoolean("streets",enable).apply();
-        refresh();
-        tip(enable ? "已开启在线街道图 · OSM 获取当前可见区域" : "离线概览 · 可随时切回街道图");
+        new AlertDialog.Builder(this).setTitle("地图图层")
+            .setSingleChoiceItems(new String[]{"高清矢量图 · OpenFreeMap","标准街道图 · OpenStreetMap","离线概览 · Natural Earth"},
+                map.tiles.mode(),(dialog,which) -> {
+                    map.tiles.select(which);
+                    getPreferences(MODE_PRIVATE).edit().putInt("layer",which).apply();
+                    if (which!=Tiles.VECTOR) map.zoom=Math.min(19,map.zoom);
+                    refresh();
+                    dialog.dismiss();
+                    if (which==Tiles.OFFLINE && map.zoom>12) tip("离线图仅提供概览，请缩小查看城市");
+                })
+            .setNegativeButton("取消",null).show();
     }
 
     void edit(int slot) {
@@ -314,7 +321,7 @@ public final class MainActivity extends Activity {
         state.putDouble("x",map.cx);
         state.putDouble("y",map.cy);
         state.putDouble("zoom",map.zoom);
-        state.putBoolean("online",map.tiles.enabled());
+        state.putInt("layer",map.tiles.mode());
     }
 
     @Override protected void onDestroy() {

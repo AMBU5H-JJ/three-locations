@@ -57,9 +57,13 @@ def run():
     print(adb("install", "-r", BUILD / "three-locations.apk", timeout=240).decode())
     print(adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity").decode())
     nodes = snapshot("等待选点")
-    if any(n.get("text") == "离线图" for n in nodes):
-        tap(nodes, "离线图")
-        nodes = snapshot("街道图")
+    for layer in ("矢量图 ▾", "标准图 ▾"):
+        if any(n.get("text") == layer for n in nodes):
+            tap(nodes, layer)
+            choice = "离线概览 · Natural Earth"
+            tap(snapshot(choice), choice)
+            nodes = snapshot("离线图 ▾")
+            break
     screenshot("01-start")
     for x, y, expected in [
         (.25, .33, "点击地图设置对方出发点 · 直线距离"),

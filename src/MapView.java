@@ -8,6 +8,7 @@ final class MapView extends View {
     static final int[] COLORS = {0xff14665b, 0xff4c59bb, 0xffbd4923};
     final MainActivity host;
     final Tiles tiles;
+    final StreetStyle style;
     final float dp;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     final Path land = new Path();
@@ -24,6 +25,7 @@ final class MapView extends View {
         host = activity;
         tiles = new Tiles(this);
         dp = getResources().getDisplayMetrics().density;
+        style=new StreetStyle(dp);
         zoom = overviewZoom();
         setContentDescription("地图选点");
         for (float[] xy : host.atlas.borders) {
@@ -73,9 +75,17 @@ final class MapView extends View {
         return true;
     }
 
-    // The source tiles contain 256 physical pixels, independent of screen density.
+    // Shared physical-pixel Web Mercator projection for all three basemaps.
     double world() { return 256 * Math.pow(2,zoom); }
     double overviewZoom() { return 4 + Math.log(dp)/Math.log(2); }
+    int vectorZoom() {
+        // A vector tile covers about 512dp. Above the source ceiling keep
+        // magnifying the geometry, while labels retain their screen size.
+        int z=(int)Math.round(zoom-1-Math.log(dp)/Math.log(2));
+        z=Math.max(0,Math.min(tiles.maxZoom(),z));
+        while (z>0 && tileCount(world()/(1<<z))>16) z--;
+        return z;
+    }
     int sourceZoom() {
         int z = Math.max(0,Math.min(19,(int)Math.round(zoom)));
         // Limit the working set on tablets and very large displays.
@@ -96,7 +106,7 @@ final class MapView extends View {
 
     void scale(double step, float x, float y) {
         double before = 1/world();
-        zoom = Math.max(-1, Math.min(19, zoom+step));
+        zoom = Math.max(-1, Math.min(tiles.mode()==Tiles.VECTOR ? 22 : 19, zoom+step));
         move(cx+(x-getWidth()/2.0)*(before-1/world()), cy+(y-getHeight()/2.0)*(before-1/world()));
     }
 
@@ -119,9 +129,9 @@ final class MapView extends View {
             double next = i+1<n ? xs[i+1] : xs[0]+1;
             if (next-xs[i] > gap) { gap = next-xs[i]; first = next; }
         }
-        double width = Math.max(.0001,1-gap), height = Math.max(.0001,bottom-top);
+        double width = Math.max(.000001,1-gap), height = Math.max(.000001,bottom-top);
         double size = Math.min(Math.max(40,getWidth()/dp-156)/width, Math.max(40,getHeight()/dp-100)/height);
-        if (n>1) zoom = Math.max(-1, Math.min(16, Math.log(size*dp/256)/Math.log(2)));
+        if (n>1) zoom = Math.max(-1, Math.min(tiles.mode()==Tiles.VECTOR ? 20 : 18, Math.log(size*dp/256)/Math.log(2)));
         move(first+(1-gap)/2,(top+bottom)/2);
     }
 
@@ -174,12 +184,21 @@ final class MapView extends View {
     }
 
     private void streets(Canvas c) {
-        int z = sourceZoom(), n = 1 << z;
+        boolean vector=tiles.mode()==Tiles.VECTOR;
+        int z = vector ? vectorZoom() : sourceZoom(), n = 1 << z;
+        if (vector) style.begin(this);
         double side = world()/n;
         double left = cx*n-getWidth()/(2*side), top = cy*n-getHeight()/(2*side);
         tiles.beginFrame();
         for (int i=(int)Math.floor(left); i<left+getWidth()/side; i++) {
             for (int j=Math.max(0,(int)Math.floor(top)); j<Math.min(n,top+getHeight()/side); j++) {
+                if (vector) {
+                    VectorTile data=tiles.vector(z,Math.floorMod(i,n),j);
+                    float x=(float)((i-left)*side),y=(float)((j-top)*side);
+                    if (data!=null) style.tile(c,data,x,y,(float)side);
+                    else style.fallback(c,tiles,z,i,j,x,y,(float)side);
+                    continue;
+                }
                 Bitmap tile = tiles.get(z,Math.floorMod(i,n),j);
                 if (tile != null) {
                     float x=(float)((i-left)*side), y=(float)((j-top)*side);
@@ -188,12 +207,14 @@ final class MapView extends View {
                 }
             }
         }
+        if (vector) style.labels(c);
         tiles.endFrame(settled);
     }
 
     @Override protected void onDraw(Canvas c) {
         float size = (float)world();
-        offline(c,size,(float)(getWidth()/2.0-cx*size),(float)(getHeight()/2.0-cy*size));
+        if (tiles.enabled() && zoom>12) c.drawColor(0xfff6f4ef);
+        else offline(c,size,(float)(getWidth()/2.0-cx*size),(float)(getHeight()/2.0-cy*size));
         if (tiles.enabled()) streets(c);
         Geo[] points = host.meeting.points;
         paint.setStrokeWidth(dp*2);
@@ -224,7 +245,27 @@ final class MapView extends View {
         paint.setFakeBoldText(false);
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(10*dp);
-        String note = tiles.enabled() ? (tiles.failed ? "街道图加载失败 · " : "")+"© OpenStreetMap contributors" : "离线概览 · Natural Earth";
+        String note = tiles.mode()==Tiles.VECTOR ? "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"
+                : tiles.enabled() ? "© OpenStreetMap contributors" : "离线概览 · Natural Earth";
+        if (tiles.enabled() && tiles.loadingFrame && !tiles.failed && settled) {
+            paint.setColor(0xff14665b);
+            c.drawRect(0,0,getWidth(),2*dp,paint);
+            paint.setTextSize(11*dp);
+            paint.setColor(0xfaffffff);
+            c.drawRect(0,2*dp,85*dp,22*dp,paint);
+            paint.setColor(0xff14665b);
+            c.drawText("正在加载地图",8*dp,16*dp,paint);
+        }
+        if (tiles.failed) {
+            paint.setTextSize(12*dp);
+            paint.setColor(0xfaffffff);
+            c.drawRect(0,0,getWidth(),27*dp,paint);
+            paint.setColor(0xff914329);
+            c.drawText("部分地图未加载，点顶部图层切换或重试",8*dp,18*dp,paint);
+        }
+        paint.setTextSize(10*dp);
+        if (paint.measureText(note)>getWidth()-12*dp)
+            paint.setTextSize(10*dp*(getWidth()-12*dp)/paint.measureText(note));
         paint.setColor(0xeaffffff);
         c.drawRect(0,getHeight()-18*dp,paint.measureText(note)+12*dp,getHeight(),paint);
         paint.setColor(0xff203f39);

@@ -10,4 +10,6 @@
 c2a859ccb06b582dece9ec6f6cd4748238af02fde7fafe4fa20149c90f28677d  assets/atlas.bin
 ```
 
-默认在线瓦片和地点搜索数据来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据受 ODbL 约束。APK 不打包街道瓦片。地图来源条款不授予应用源代码许可。
+高清矢量底图由 [OpenFreeMap](https://openfreemap.org/) 提供，© [OpenMapTiles](https://openmaptiles.org/)。矢量底图、标准街道图和地点搜索数据来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据受 ODbL 约束。APK 不打包街道瓦片。地图来源条款不授予应用源代码许可。
+
+界面测试所用的 MapLibre 示例瓦片来源、许可和复现命令见 [测试数据说明](tests/data/README.md)。应用使用自行实现的 Android Canvas 渲染器，未打包 MapLibre SDK。
