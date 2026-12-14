@@ -10,4 +10,4 @@
 c2a859ccb06b582dece9ec6f6cd4748238af02fde7fafe4fa20149c90f28677d  assets/atlas.bin
 ```
 
-可选在线瓦片来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据受 ODbL 约束。APK 不打包街道瓦片。地图来源条款不授予应用源代码许可。
+默认在线瓦片和地点搜索数据来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，数据受 ODbL 约束。APK 不打包街道瓦片。地图来源条款不授予应用源代码许可。

@@ -24,7 +24,14 @@ def snapshot(expected):
     for _ in range(6):
         adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
         xml = adb("exec-out", "cat", "/sdcard/window.xml")
-        nodes = [n for n in ET.fromstring(xml).iter("node") if n.get("package") == PACKAGE]
+        tree = ET.fromstring(xml)
+        deny = next((n for n in tree.iter("node")
+                     if n.get("package", "").endswith("permissioncontroller")
+                     and n.get("resource-id", "").endswith("/permission_deny_button")), None)
+        if deny is not None:
+            tap([deny], deny.get("text"))
+            continue
+        nodes = [n for n in tree.iter("node") if n.get("package") == PACKAGE]
         if any(n.get("text") == expected for n in nodes):
             print("Found", expected, flush=True)
             return nodes
@@ -50,6 +57,9 @@ def run():
     print(adb("install", "-r", BUILD / "three-locations.apk", timeout=240).decode())
     print(adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity").decode())
     nodes = snapshot("等待选点")
+    if any(n.get("text") == "离线图" for n in nodes):
+        tap(nodes, "离线图")
+        nodes = snapshot("街道图")
     screenshot("01-start")
     for x, y, expected in [
         (.25, .33, "点击地图设置对方出发点 · 直线距离"),

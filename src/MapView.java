@@ -24,6 +24,7 @@ final class MapView extends View {
         host = activity;
         tiles = new Tiles(this);
         dp = getResources().getDisplayMetrics().density;
+        zoom = overviewZoom();
         setContentDescription("地图选点");
         for (float[] xy : host.atlas.borders) {
             land.moveTo(xy[0], xy[1]);
@@ -62,14 +63,28 @@ final class MapView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) multi = false;
+        if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            multi = false;
+            host.locator.stop();
+        }
         if (e.getPointerCount() > 1) multi = true;
         pinch.onTouchEvent(e);
         gestures.onTouchEvent(e);
         return true;
     }
 
-    double world() { return 256 * dp * Math.pow(2, zoom); }
+    // The source tiles contain 256 physical pixels, independent of screen density.
+    double world() { return 256 * Math.pow(2,zoom); }
+    double overviewZoom() { return 4 + Math.log(dp)/Math.log(2); }
+    int sourceZoom() {
+        int z = Math.max(0,Math.min(19,(int)Math.round(zoom)));
+        // Limit the working set on tablets and very large displays.
+        while (z>0 && tileCount(world()/(1<<z))>64) z--;
+        return z;
+    }
+    private int tileCount(double side) {
+        return ((int)Math.ceil(getWidth()/side)+1)*((int)Math.ceil(getHeight()/side)+1);
+    }
     void move(double x, double y) {
         cx = Geo.wrap(x);
         cy = Math.max(0, Math.min(1, y));
@@ -97,7 +112,7 @@ final class MapView extends View {
             top = Math.min(top, Geo.y(p.lat));
             bottom = Math.max(bottom, Geo.y(p.lat));
         }
-        if (n==0) { zoom = 4; move(Geo.x(116),Geo.y(32)); return; }
+        if (n==0) { zoom = overviewZoom(); move(Geo.x(116),Geo.y(32)); return; }
         Arrays.sort(xs,0,n);
         double gap = 0, first = 0;
         for (int i=0; i<n; i++) {
@@ -106,7 +121,7 @@ final class MapView extends View {
         }
         double width = Math.max(.0001,1-gap), height = Math.max(.0001,bottom-top);
         double size = Math.min(Math.max(40,getWidth()/dp-156)/width, Math.max(40,getHeight()/dp-100)/height);
-        if (n>1) zoom = Math.max(-1, Math.min(16, Math.log(size/256)/Math.log(2)));
+        if (n>1) zoom = Math.max(-1, Math.min(16, Math.log(size*dp/256)/Math.log(2)));
         move(first+(1-gap)/2,(top+bottom)/2);
     }
 
@@ -135,6 +150,7 @@ final class MapView extends View {
         paint.setTextSize(12*dp);
         paint.setTextAlign(Paint.Align.LEFT);
         ArrayList<RectF> labels = new ArrayList<>();
+        labels.add(new RectF(getWidth()-73*dp,getHeight()-72*dp,getWidth(),getHeight()));
         labels.add(new RectF(getWidth()-62*dp,getHeight()/2f-48*dp,getWidth(),getHeight()/2f+48*dp));
         for (Geo p : host.meeting.points) if (p != null) {
             labels.add(new RectF(px(p)-18*dp,py(p)-18*dp,px(p)+18*dp,py(p)+18*dp));
@@ -158,19 +174,21 @@ final class MapView extends View {
     }
 
     private void streets(Canvas c) {
-        int z = Math.max(0,(int)Math.floor(zoom)), n = 1 << z;
+        int z = sourceZoom(), n = 1 << z;
         double side = world()/n;
         double left = cx*n-getWidth()/(2*side), top = cy*n-getHeight()/(2*side);
         tiles.beginFrame();
         for (int i=(int)Math.floor(left); i<left+getWidth()/side; i++) {
             for (int j=Math.max(0,(int)Math.floor(top)); j<Math.min(n,top+getHeight()/side); j++) {
-                Bitmap tile = tiles.get(z,Math.floorMod(i,n),j,settled);
+                Bitmap tile = tiles.get(z,Math.floorMod(i,n),j);
                 if (tile != null) {
                     float x=(float)((i-left)*side), y=(float)((j-top)*side);
-                    c.drawBitmap(tile,null,new RectF(x,y,x+(float)side+.5f,y+(float)side+.5f),paint);
+                    c.drawBitmap(tile,null,new Rect(Math.round(x),Math.round(y),
+                            Math.round(x+(float)side),Math.round(y+(float)side)),paint);
                 }
             }
         }
+        tiles.endFrame(settled);
     }
 
     @Override protected void onDraw(Canvas c) {

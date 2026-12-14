@@ -1,5 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.threelocations" android:versionCode="1" android:versionName="0.1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.threelocations" android:versionCode="2" android:versionName="0.2.0">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.network" android:required="false"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
     <application android:icon="@drawable/icon" android:usesCleartextTraffic="false" android:label="三个位置" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

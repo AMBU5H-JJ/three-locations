@@ -12,12 +12,13 @@ import java.util.concurrent.*;
 
 final class Tiles {
     private final View view;
-    private final LruCache<String, Bitmap> images = new LruCache<>(48);
+    private final LruCache<String, Bitmap> images = new LruCache<>(80);
     private final ExecutorService pool = Executors.newFixedThreadPool(2);
     private final Set<String> loading = new HashSet<>();
-    private final Set<String> visible = ConcurrentHashMap.newKeySet();
+    private final Set<String> frame = new LinkedHashSet<>();
+    private volatile Set<String> visible = Collections.emptySet();
     private volatile boolean enabled;
-    private long retry;
+    private volatile long retry;
     boolean failed;
 
     Tiles(View view) {
@@ -26,6 +27,7 @@ final class Tiles {
 
     void enable(boolean value) {
         enabled = value;
+        visible = Collections.emptySet();
         retry = 0;
         failed = false;
         view.invalidate();
@@ -33,16 +35,24 @@ final class Tiles {
 
     boolean enabled() { return enabled; }
 
-    void beginFrame() { visible.clear(); }
+    void beginFrame() { frame.clear(); }
 
-    Bitmap get(int z, int x, int y, boolean settled) {
+    Bitmap get(int z, int x, int y) {
         String key = z + "/" + x + "/" + y + ".png";
-        visible.add(key);
-        Bitmap image = images.get(key);
-        if (image == null && settled && System.currentTimeMillis() >= retry && loading.add(key)) {
-            pool.execute(() -> fetch(key));
+        frame.add(key);
+        return images.get(key);
+    }
+
+    void endFrame(boolean settled) {
+        if (!visible.equals(frame)) visible = new LinkedHashSet<>(frame);
+        if (!settled || System.currentTimeMillis()<retry || pool.isShutdown()) return;
+        boolean complete=true;
+        for (String key:visible) {
+            if (images.get(key)!=null) continue;
+            complete=false;
+            if (loading.add(key)) pool.execute(() -> fetch(key));
         }
-        return image;
+        if (complete) failed=false;
     }
 
     private synchronized void installCache() throws IOException {
@@ -52,10 +62,10 @@ final class Tiles {
 
     private void fetch(String key) {
         try {
-            if (!enabled || !visible.contains(key)) return;
+            if (!enabled || !visible.contains(key) || System.currentTimeMillis()<retry) return;
             installCache();
             HttpURLConnection c = (HttpURLConnection) new URL("https://tile.openstreetmap.org/" + key).openConnection();
-            c.setRequestProperty("User-Agent", "ThreeLocations/0.1 (https://github.com/AMBU5H-JJ/three-locations)");
+            c.setRequestProperty("User-Agent", "ThreeLocations/0.2 (https://github.com/AMBU5H-JJ/three-locations)");
             c.setConnectTimeout(5000);
             c.setReadTimeout(8000);
             try (InputStream stream = c.getInputStream()) {
@@ -67,9 +77,10 @@ final class Tiles {
             }
         } catch (IOException e) {
             view.post(() -> {
-                if (enabled) {
+                if (enabled && visible.contains(key)) {
                     failed = true;
                     retry = System.currentTimeMillis() + 60000;
+                    view.postInvalidateDelayed(61000);
                 }
             });
         } finally {

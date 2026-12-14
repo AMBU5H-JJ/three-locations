@@ -17,7 +17,12 @@ public final class MainActivity extends Activity {
     final LinearLayout[] rows = new LinearLayout[3];
     Atlas atlas;
     MapView map;
-    TextView hint, online;
+    TextView hint, online, locateButton;
+    Locator locator;
+    Geo devicePosition;
+    final String[] names = new String[3];
+    final PlaceSearch search = new PlaceSearch();
+    private boolean autoLocate;
 
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
     void tip(String msg) { Toast.makeText(this,msg,Toast.LENGTH_SHORT).show(); }
@@ -84,11 +89,24 @@ public final class MainActivity extends Activity {
         bar.addView(action("总览",v -> map.fit()));
         bar.addView(action("清空",v -> new AlertDialog.Builder(this)
                 .setMessage("清空所有已选位置？").setNegativeButton("取消",null)
-                .setPositiveButton("清空位置",(d,w)->{meeting.clear(); refresh();}).show()));
+                .setPositiveButton("清空位置",(d,w)->{locator.stop(); meeting.clear(); java.util.Arrays.fill(names,null); refresh();}).show()));
         root.addView(bar,-1,dp(52));
         FrameLayout frame = new FrameLayout(this);
         map = new MapView(this);
         frame.addView(map,-1,-1);
+        locateButton = action("定位",v -> {
+            if (locator.pending()) return;
+            if (meeting.points[0]==null) locator.start();
+            else new AlertDialog.Builder(this).setMessage("用当前定位替换我的出发点？")
+                .setNegativeButton("取消",null).setPositiveButton("重新定位",(d,w)->locator.start()).show();
+        });
+        locateButton.setBackground(box(WHITE,14));
+        locateButton.setElevation(dp(3));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);
+        lp.rightMargin=dp(10);
+        lp.bottomMargin=dp(23);
+        frame.addView(locateButton,lp);
+        locator = new Locator(this);
         LinearLayout zoom = stack(true);
         zoom.setBackground(box(0xfaffffff,14));
         zoom.setElevation(dp(3));
@@ -128,18 +146,58 @@ public final class MainActivity extends Activity {
         int h = getResources().getConfiguration().screenHeightDp;
         root.addView(scroll,-1,dp(Math.min(284,Math.max(105,h/2))));
         setContentView(root);
+        frame.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
+            // Keep location and zoom controls apart on short landscape screens.
+            int gravity=Gravity.BOTTOM|((b-t)<dp(236) ? Gravity.START : Gravity.END);
+            if (lp.gravity==gravity) return;
+            lp.gravity=gravity;
+            lp.leftMargin=dp(10);
+            locateButton.setLayoutParams(lp);
+        });
         if (state!=null) {
             for (int i=0; i<3; i++) {
                 double[] p = state.getDoubleArray("point"+i);
                 if (p!=null) meeting.points[i] = new Geo(p[0],p[1]);
+                names[i]=state.getString("name"+i);
             }
+            double[] device=state.getDoubleArray("device");
+            if (device!=null) devicePosition=new Geo(device[0],device[1]);
             meeting.active=state.getInt("active");
             map.cx=state.getDouble("x");
             map.cy=state.getDouble("y");
             map.zoom=state.getDouble("zoom");
             map.tiles.enable(state.getBoolean("online"));
+            autoLocate=state.getBoolean("autoLocate");
+        } else {
+            map.tiles.enable(getPreferences(MODE_PRIVATE).getBoolean("streets",true));
+            autoLocate=true;
         }
         refresh();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (autoLocate) {
+            autoLocate=false;
+            locator.start();
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
+        super.onRequestPermissionsResult(code,permissions,results);
+        if (code==Locator.REQUEST) locator.permissionResult();
+    }
+
+    @Override protected void onStop() {
+        locator.stop();
+        super.onStop();
+    }
+
+    void located(Geo point, boolean approximate) {
+        devicePosition=point;
+        map.zoom=approximate ? 14 : 17;
+        map.focus(point);
+        place(0,point,approximate ? "我的位置（大致）" : "我的当前位置");
     }
 
     private void addRow(LinearLayout panel,int i) {
@@ -153,10 +211,13 @@ public final class MainActivity extends Activity {
         info.setPadding(dp(10),0,0,0);
         info.addView(text(ROLES[i],14,INK,true));
         values[i] = text("",12,GRAY,false);
-        info.addView(values[i]);
+        values[i].setSingleLine(true);
+        values[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
+        info.addView(values[i],-1,-2);
         row.addView(info,fill());
-        row.addView(action("输入",v -> edit(i)));
+        row.addView(action("搜索",v -> edit(i)));
         row.setOnClickListener(v -> {
+            locator.stop();
             meeting.active=i;
             if (meeting.points[i]!=null) map.focus(meeting.points[i]);
             refresh();
@@ -165,6 +226,12 @@ public final class MainActivity extends Activity {
     }
 
     void place(int i,Geo p) {
+        place(i,p,null);
+    }
+
+    void place(int i,Geo p,String name) {
+        locator.stop();
+        names[i]=name;
         meeting.put(i,p);
         refresh();
         if (meeting.active<0) map.fit();
@@ -176,7 +243,7 @@ public final class MainActivity extends Activity {
         hint.setText(a<0 ? "直线距离已更新 · 点下方位置可重选" : "点击地图设置"+ROLES[a]+" · 直线距离");
         for (int i=0; i<3; i++) {
             Geo p=meeting.points[i];
-            values[i].setText(p==null ? (i==a ? "等待选点" : "未设置") : p.label());
+            values[i].setText(p==null ? (i==a ? "等待选点" : "未设置") : (names[i]!=null ? names[i] : p.label()));
             GradientDrawable bg = box(i==a ? 0xfff4f8f7 : WHITE,12);
             if (i==a) bg.setStroke(dp(1),MapView.COLORS[i]);
             rows[i].setBackground(bg);
@@ -186,17 +253,16 @@ public final class MainActivity extends Activity {
     }
 
     void switchMap() {
-        if (map.tiles.enabled()) {
-            map.tiles.enable(false);
-            refresh();
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle("使用在线街道图？")
-            .setMessage("OpenStreetMap 将收到当前可见地图区域和网络 IP。不会请求设备定位。可随时切回离线图。\n\n© OpenStreetMap contributors · ODbL\nhttps://www.openstreetmap.org/copyright")
-            .setNegativeButton("取消",null).setPositiveButton("开启街道图",(d,w) -> {
-                map.tiles.enable(true);
-                refresh();
-            }).show();
+        boolean enable = !map.tiles.enabled();
+        map.tiles.enable(enable);
+        getPreferences(MODE_PRIVATE).edit().putBoolean("streets",enable).apply();
+        refresh();
+        tip(enable ? "已开启在线街道图 · OSM 获取当前可见区域" : "离线概览 · 可随时切回街道图");
+    }
+
+    void edit(int slot) {
+        locator.stop();
+        new SearchDialog(this,slot).show();
     }
 
     EditText field(String name) {
@@ -207,52 +273,29 @@ public final class MainActivity extends Activity {
         return input;
     }
 
-    void edit(int i) {
+    void coordinates(int i) {
         LinearLayout form = stack(true);
         form.setPadding(dp(22),dp(8),dp(22),0);
-        AutoCompleteTextView city = new AutoCompleteTextView(this);
-        city.setHint("查找离线城市（可选）");
-        city.setThreshold(1);
-        city.setSingleLine(true);
-        java.util.ArrayList<String> choices = new java.util.ArrayList<>();
-        for (int j=0; j<atlas.names.size(); j++) {
-            Geo p = atlas.cities.get(j);
-            choices.add(atlas.names.get(j)+"  "+Math.round(p.lat*100)/100.0+", "+Math.round(p.lon*100)/100.0);
-        }
-        city.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_dropdown_item_1line,choices));
-        form.addView(city,-1,-2);
+        form.addView(text("WGS84 · 十进制度",12,GRAY,false));
         EditText lat=field("纬度 −85.0511 至 85.0511"), lon=field("经度 −180 至 180");
         form.addView(lat,-1,-2);
         form.addView(lon,-1,-2);
-        form.addView(text("WGS84 十进制度 · 城市坐标为近似值",12,GRAY,false));
         if (meeting.points[i]!=null) {
             lat.setText(Double.toString(meeting.points[i].lat));
             lon.setText(Double.toString(meeting.points[i].lon));
         }
-        city.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
-            public void onTextChanged(CharSequence s,int start,int before,int count) {}
-            public void afterTextChanged(android.text.Editable s) {
-                lat.setText("");
-                lon.setText("");
-            }
-        });
-        city.setOnItemClickListener((parent,v,pos,id) -> {
-            Geo p = atlas.cities.get(choices.indexOf(parent.getItemAtPosition(pos)));
-            lat.setText(Double.toString(p.lat));
-            lon.setText(Double.toString(p.lon));
-        });
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(ROLES[i]).setView(form)
                 .setNegativeButton("取消",null).setPositiveButton("确定",null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             try {
                 Geo p = new Geo(Double.parseDouble(lat.getText().toString()), Double.parseDouble(lon.getText().toString()));
                 if (Math.abs(p.lat)>85.05112878) throw new IllegalArgumentException();
+                map.zoom=17;
                 map.focus(p);
                 place(i,p);
                 dialog.dismiss();
             } catch (IllegalArgumentException e) {
-                lat.setError("请检查经纬度范围或从列表选取城市");
+                lat.setError("请检查经纬度范围");
                 lat.requestFocus();
             }
         });
@@ -262,8 +305,11 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         for (int i=0; i<3; i++) {
             Geo p = meeting.points[i];
+            state.putString("name"+i,names[i]);
             if (p!=null) state.putDoubleArray("point"+i,new double[]{p.lat,p.lon});
         }
+        if (devicePosition!=null) state.putDoubleArray("device",new double[]{devicePosition.lat,devicePosition.lon});
+        state.putBoolean("autoLocate",locator.pending());
         state.putInt("active",meeting.active);
         state.putDouble("x",map.cx);
         state.putDouble("y",map.cy);
@@ -273,6 +319,8 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (map!=null) map.tiles.close();
+        if (locator!=null) locator.stop();
+        search.close();
         super.onDestroy();
     }
 }
