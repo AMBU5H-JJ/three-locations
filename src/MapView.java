@@ -11,9 +11,6 @@ final class MapView extends View {
     final StreetStyle style;
     final float dp;
     final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    final Path land = new Path();
-    final Path screen = new Path();
-    final Matrix matrix = new Matrix();
     final GestureDetector gestures;
     final ScaleGestureDetector pinch;
     double cx = Geo.x(116), cy = Geo.y(32), zoom = 4;
@@ -28,11 +25,6 @@ final class MapView extends View {
         style=new StreetStyle(dp);
         zoom = overviewZoom();
         setContentDescription("地图选点");
-        for (float[] xy : host.atlas.borders) {
-            land.moveTo(xy[0], xy[1]);
-            for (int i=2; i<xy.length; i+=2) land.lineTo(xy[i], xy[i+1]);
-            land.close();
-        }
         pinch = new ScaleGestureDetector(activity, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector s) {
                 scale(Math.log(s.getScaleFactor()) / Math.log(2), s.getFocusX(), s.getFocusY());
@@ -75,7 +67,7 @@ final class MapView extends View {
         return true;
     }
 
-    // Shared physical-pixel Web Mercator projection for all three basemaps.
+    // Shared physical-pixel Web Mercator projection for both basemaps.
     double world() { return 256 * Math.pow(2,zoom); }
     double overviewZoom() { return 4 + Math.log(dp)/Math.log(2); }
     int vectorZoom() {
@@ -138,51 +130,6 @@ final class MapView extends View {
     float px(Geo p) { return (float)(getWidth()/2.0+(Geo.wrap(Geo.x(p.lon)-cx+.5)-.5)*world()); }
     float py(Geo p) { return (float)(getHeight()/2.0+(Geo.y(p.lat)-cy)*world()); }
 
-    private void offline(Canvas c, float size, float left, float top) {
-        c.drawColor(0xffcce6ed);
-        paint.setStyle(Paint.Style.FILL);
-        for (float x=left-(float)Math.floor(left/size)*size-size; x<getWidth(); x+=size) {
-            matrix.setScale(size,size);
-            matrix.postTranslate(x,top);
-            land.transform(matrix,screen);
-            paint.setColor(0xffedf1df);
-            c.drawPath(screen,paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp*.8f);
-            paint.setColor(0xffbacfbb);
-            c.drawPath(screen,paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
-        paint.setColor(0x22506f69);
-        float grid = size / (1 << Math.max(2,(int)zoom+2));
-        for (float x=left%grid; x<getWidth(); x+=grid) c.drawLine(x,0,x,getHeight(),paint);
-        for (float y=top%grid; y<getHeight(); y+=grid) c.drawLine(0,y,getWidth(),y,paint);
-        paint.setTextSize(12*dp);
-        paint.setTextAlign(Paint.Align.LEFT);
-        ArrayList<RectF> labels = new ArrayList<>();
-        labels.add(new RectF(getWidth()-73*dp,getHeight()-72*dp,getWidth(),getHeight()));
-        labels.add(new RectF(getWidth()-62*dp,getHeight()/2f-48*dp,getWidth(),getHeight()/2f+48*dp));
-        for (Geo p : host.meeting.points) if (p != null) {
-            labels.add(new RectF(px(p)-18*dp,py(p)-18*dp,px(p)+18*dp,py(p)+18*dp));
-        }
-        int count = Math.min(host.atlas.cities.size(), (int)(150*Math.pow(2,zoom)));
-        for (int i=0; i<count; i++) {
-            Geo city = host.atlas.cities.get(i);
-            float x=px(city), y=py(city);
-            if (x<0 || y<0 || x>getWidth() || y>getHeight()) continue;
-            String name = host.atlas.names.get(i);
-            RectF box = new RectF(x-6*dp,y-15*dp,x+paint.measureText(name)+12*dp,y+15*dp);
-            if (box.left<0 || box.top<0 || box.right>getWidth() || box.bottom>getHeight()-12*dp) continue;
-            boolean free=true;
-            for (RectF r:labels) if (RectF.intersects(box,r)) { free=false; break; }
-            if (!free) continue;
-            labels.add(box);
-            paint.setColor(0xff46625a);
-            c.drawCircle(x,y,2*dp,paint);
-            c.drawText(name,x+5*dp,y+4*dp,paint);
-        }
-    }
-
     private void streets(Canvas c) {
         boolean vector=tiles.mode()==Tiles.VECTOR;
         int z = vector ? vectorZoom() : sourceZoom(), n = 1 << z;
@@ -213,9 +160,8 @@ final class MapView extends View {
 
     @Override protected void onDraw(Canvas c) {
         float size = (float)world();
-        if (tiles.enabled() && zoom>12) c.drawColor(0xfff6f4ef);
-        else offline(c,size,(float)(getWidth()/2.0-cx*size),(float)(getHeight()/2.0-cy*size));
-        if (tiles.enabled()) streets(c);
+        c.drawColor(0xfff6f4ef);
+        streets(c);
         Geo[] points = host.meeting.points;
         paint.setStrokeWidth(dp*2);
         paint.setPathEffect(new DashPathEffect(new float[]{6*dp,4*dp},0));
@@ -246,8 +192,8 @@ final class MapView extends View {
         paint.setTextAlign(Paint.Align.LEFT);
         paint.setTextSize(10*dp);
         String note = tiles.mode()==Tiles.VECTOR ? "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors"
-                : tiles.enabled() ? "© OpenStreetMap contributors" : "离线概览 · Natural Earth";
-        if (tiles.enabled() && tiles.loadingFrame && !tiles.failed && settled) {
+                : "© OpenStreetMap contributors";
+        if (tiles.loadingFrame && !tiles.failed && settled) {
             paint.setColor(0xff14665b);
             c.drawRect(0,0,getWidth(),2*dp,paint);
             paint.setTextSize(11*dp);

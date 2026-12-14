@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 compile() {
     java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options "$@"
 }
-compile -d "$work/test" src/{Geo,Meeting,Atlas}.java tests/GeoTest.java
+compile -d "$work/test" src/{Geo,Meeting,CityIndex}.java tests/GeoTest.java
 java -cp "$work/test" app.threelocations.GeoTest
 compile -classpath "$platform" -d "$work/classes" src/*.java
 d8 --min-api 26 --lib "$platform" --output "$work" "$work"/classes/app/threelocations/*.class

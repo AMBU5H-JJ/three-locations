@@ -64,6 +64,7 @@ public class ActivityTest {
         activity.online.performClick();
         AlertDialog dialog=ShadowAlertDialog.getLatestAlertDialog();
         android.widget.ListView choices=dialog.getListView();
+        assertEquals(2,choices.getCount());
         choices.performItemClick(choices.getAdapter().getView(which,null,choices),which,which);
         shadowOf(Looper.getMainLooper()).idle();
     }
@@ -120,8 +121,8 @@ public class ActivityTest {
         double x=map.cx;
         selectLayer(Tiles.RASTER);
         assertEquals(Tiles.RASTER,map.tiles.mode());
-        selectLayer(Tiles.OFFLINE);
-        assertEquals(Tiles.OFFLINE,map.tiles.mode());
+        selectLayer(Tiles.VECTOR);
+        assertEquals(Tiles.VECTOR,map.tiles.mode());
         assertEquals(distance,activity.meeting.distance(0));
         assertEquals(x,map.cx,0);
     }
@@ -139,10 +140,10 @@ public class ActivityTest {
 
     @Test public void coordinateEntryAndDefaultMap() {
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
-        assertTrue(activity.map.tiles.enabled());
+        activity.map.tiles.select(2); // Retired layer ID from 0.3.0
         assertEquals(Tiles.VECTOR,activity.map.tiles.mode());
-        selectLayer(Tiles.OFFLINE);
-        assertFalse(activity.map.tiles.enabled());
+        selectLayer(Tiles.RASTER);
+        assertEquals(Tiles.RASTER,activity.map.tiles.mode());
         input(0,"91","0");
         assertNull(activity.meeting.points[0]);
         ShadowAlertDialog.getLatestAlertDialog().dismiss();
@@ -159,7 +160,7 @@ public class ActivityTest {
         android.location.LocationManager lm=app.getSystemService(android.location.LocationManager.class);
         shadowOf(lm).setProviderEnabled("network",true);
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
-        activity.map.tiles.enable(false);
+        activity.map.tiles.source=url -> { throw new java.io.IOException("test network disabled"); };
         android.location.Location pos=new android.location.Location("network");
         pos.setLatitude(31.23);
         pos.setLongitude(121.47);
@@ -185,7 +186,7 @@ public class ActivityTest {
 
     @Test public void searchWithoutCoordinates() throws Exception {
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
-        activity.map.tiles.enable(false);
+        activity.map.tiles.source=url -> { throw new java.io.IOException("test network disabled"); };
         activity.located(new Geo(31.23,121.47),false);
         activity.search.service=term -> {
             assertEquals("示例饭店",term);
@@ -224,7 +225,7 @@ public class ActivityTest {
 
     @Test public void permissionDenialAndSearchFailure() throws Exception {
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
-        activity.map.tiles.enable(false);
+        activity.map.tiles.source=url -> { throw new java.io.IOException("test network disabled"); };
         assertTrue(activity.locator.pending());
         activity.onRequestPermissionsResult(Locator.REQUEST,
                 new String[]{android.Manifest.permission.ACCESS_COARSE_LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION},
@@ -236,7 +237,7 @@ public class ActivityTest {
         AlertDialog dlg=ShadowAlertDialog.getLatestAlertDialog();
         ViewGroup form=(ViewGroup)((ViewGroup)dlg.findViewById(android.R.id.custom)).getChildAt(0);
         ViewGroup bar=(ViewGroup)form.getChildAt(0);
-        ((EditText)bar.getChildAt(0)).setText("上海");
+        ((EditText)bar.getChildAt(0)).setText("美国纽约");
         bar.getChildAt(1).performClick();
         ViewGroup results=(ViewGroup)((ViewGroup)form.getChildAt(2)).getChildAt(0);
         for (int i=0;i<100 && results.getChildCount()==0;i++) {
@@ -245,16 +246,17 @@ public class ActivityTest {
         }
         assertTrue(results.getChildCount()>0);
         results.getChildAt(0).performClick();
-        assertTrue(activity.names[0].contains("上海"));
+        assertEquals("纽约",activity.names[0]);
+        assertTrue(activity.meeting.points[0].km(new Geo(40.71,-74.01))<20);
         assertEquals(1,activity.meeting.active);
     }
 
     @Test public void selectMoveAndReset() throws Exception {
         activity=Robolectric.buildActivity(MainActivity.class).setup().get();
         root=activity.findViewById(android.R.id.content);
-        activity.map.tiles.enable(false);
+        activity.map.tiles.source=url -> { throw new java.io.IOException("test network disabled"); };
         draw("start");
-        assertFalse(activity.map.tiles.enabled());
+        assertEquals(Tiles.VECTOR,activity.map.tiles.mode());
         tap(.25f,.25f);
         assertEquals(1,activity.meeting.active);
         tap(.72f,.31f);

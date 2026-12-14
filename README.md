@@ -1,6 +1,6 @@
 # 三个位置
 
-给两位出发者比较到同一见面地点的直线距离。致敬早期同名 Android 应用，代码和图标从零实现。版本 0.3.0，Android 8.0 及以上。
+给两位出发者比较到同一见面地点的直线距离。致敬早期同名 Android 应用，代码和图标从零实现。版本 0.3.1，Android 8.0 及以上。
 
 ## 用法
 
@@ -13,13 +13,12 @@
 
 ## 高清地图
 
-顶部显示当前图层。点击「矢量图 ▾」可以更换底图，保留三点与计算结果。旧版选择过离线模式的用户仍会保留离线偏好。
+顶部显示当前图层。点击「矢量图 ▾」可以更换底图，保留三点与计算结果。旧版选择过离线概览的用户会切换为在线矢量图。两种底图都需要网络才能获取未缓存的地图。
 
 | 图层 | 适用场景 |
 | --- | --- |
 | 高清矢量图 | 默认。用 [OpenFreeMap](https://openfreemap.org/) 的 OpenMapTiles 数据，在手机上绘制街道、建筑、水系、绿地、路名与部分商家。数据里有中文名称时优先显示中文。 |
 | 标准街道图 | 保留旧版 OpenStreetMap 图片瓦片，矢量服务不通时可手动切换。 |
-| 离线概览 | 不请求底图服务。适合跨城市测距，需缩小地图查看。 |
 
 可双指缩放、双击放大，或使用 + 和 −。矢量图最高可放大到 22 级。超过数据源的最高级别（最多取 14 级）时，继续按屏幕分辨率重绘现有几何和文字，不会凭空增加道路信息。数据加载失败时会显示提示，约一分钟后可自动重试，也可点图层重新选择。公共服务不保证全球连通性，尤其需要在北美和中国大陆分别做网络与覆盖测试。
 
@@ -27,11 +26,11 @@
 
 应用只声明联网、前台大致和精确位置权限。尝试从系统定位服务取得一次位置，可以使用最近 30 秒的位置，最长等待 20 秒。取得结果、切换到后台或开始手动选点后停止监听。没有后台定位或长期位置历史。当前点位和设备位置可能进入 Android 临时界面恢复状态。分享截图前检查是否含私人信息。
 
-高清图从 [OpenFreeMap 目录](https://tiles.openfreemap.org/planet) 读取瓦片模板。标准图使用 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的图片瓦片，按[瓦片政策](https://operations.osmfoundation.org/policies/tiles/)配置应用标识和 HTTP 缓存。在线底图提供方可看到 IP 和当前可见瓦片范围，包括定位后显示的区域。选择离线图会停止请求新底图。已有请求可能完成，HTTP 缓存可能保留。详见 [NOTICE.md](NOTICE.md)。
+高清图从 [OpenFreeMap 目录](https://tiles.openfreemap.org/planet) 读取瓦片模板。标准图使用 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 的图片瓦片，按[瓦片政策](https://operations.osmfoundation.org/policies/tiles/)配置应用标识和 HTTP 缓存。在线底图提供方可看到 IP 和当前可见瓦片范围，包括定位后显示的区域。切换图层后已有请求可能完成，HTTP 缓存可能保留。详见 [NOTICE.md](NOTICE.md)。
 
-切换离线图只影响底图。点搜索或键盘搜索时会将关键词和 IP 发送到 [Nominatim](https://nominatim.org/release-docs/latest/api/Search/)。不随搜索提交设备坐标。不要输入敏感信息。使用内存缓存和每进程至少 1.1 秒的请求间隔，不做联网自动补全。公开发行前需按[服务政策](https://operations.osmfoundation.org/policies/nominatim/)评估全应用限流、切换服务和自托管。当前公共接口适用于小规模验收，无法保证连通性、收录或搜索准确率。
+点搜索或键盘搜索时会将关键词和 IP 发送到 [Nominatim](https://nominatim.org/release-docs/latest/api/Search/)。不随搜索提交设备坐标。不要输入敏感信息。使用内存缓存和每进程至少 1.1 秒的请求间隔，不做联网自动补全。公开发行前需按[服务政策](https://operations.osmfoundation.org/policies/nominatim/)评估全应用限流、切换服务和自托管。当前公共接口适用于小规模验收，无法保证连通性、收录或搜索准确率。
 
-离线世界概览的边界和城市位置来自 [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)，数据属公共领域。离线概览不适合街区级定位。无网络结果时仅可匹配内置城市。地图采用 Web Mercator，纬度约限于 ±85.0511°。
+中文搜索词会按原文提交，服务优先返回中文名称，但不会自动翻译所有地点。美国景点、商店或餐馆若搜不到中文名，可用英文原名加城市，例如 Times Square, New York。没有在线结果或查询失败时，可从内置城市索引匹配「纽约」「美国洛杉矶」「旧金山」「三藩市」等。城市参考点来自 Natural Earth，只代表城市的大致位置，不能代替具体地址。应用不再包含全球离线底图。地图采用 Web Mercator，纬度约限于 ±85.0511°。
 
 ## 云端开发
 
@@ -48,7 +47,7 @@ set -o pipefail
 bash build.sh 2>&1 | tee build/compile.log
 ```
 
-脚本先执行 tests/GeoTest.java，再编译代码、转换 DEX、打包资源、对齐和验签。只使用本次命令成功生成的 build/three-locations.apk。assets/atlas.bin 已随仓库提供。如需更新，可用 python3 tools/atlas.py 重新生成，数据来源和校验见 [NOTICE.md](NOTICE.md)。
+脚本先执行 tests/GeoTest.java，再编译代码、转换 DEX、打包资源、对齐和验签。只使用本次命令成功生成的 build/three-locations.apk。assets/cities.bin 已随仓库提供。如需更新，可用 python3 tools/cities.py 重新生成，数据来源和校验见 [NOTICE.md](NOTICE.md)。
 
 ## JVM 界面测试
 

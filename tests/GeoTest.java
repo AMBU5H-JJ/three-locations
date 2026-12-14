@@ -38,9 +38,16 @@ public class GeoTest {
         check(m.active==0 && m.points[2]==null);
         m.put(2,east);
         check(m.active==0);
-        Atlas atlas = new Atlas(new FileInputStream("assets/atlas.bin"));
-        check(atlas.cities.size()>7000 && atlas.borders.size()>150);
-        check(atlas.names.stream().anyMatch(n -> n.startsWith("上海")));
+        CityIndex index=new CityIndex(new FileInputStream("assets/cities.bin"));
+        check(index.cities.size()>7000);
+        check(!index.find("上海").isEmpty());
+        String[][] cases={{"纽约","New York"},{"美国洛杉矶","Los Angeles"},{"旧金山","San Francisco"},
+            {"三藩市","San Francisco"},{"西雅图","Seattle"},{"休斯顿","Houston"},{"美国 芝加哥","Chicago"}};
+        for (String[] pair:cases) {
+            check(index.find(pair[0]).stream().anyMatch(i -> index.usNames.get(i).equals(pair[1])));
+        }
+        check(index.find("美国上海").isEmpty());
+        check(index.find("纽约时报广场").isEmpty());
         System.out.println(checks + " checks passed");
     }
 }

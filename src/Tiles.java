@@ -12,7 +12,7 @@ import java.util.zip.GZIPInputStream;
 import org.json.*;
 
 final class Tiles {
-    static final int VECTOR=0, RASTER=1, OFFLINE=2;
+    static final int VECTOR=0, RASTER=1;
     private static final String CATALOG="https://tiles.openfreemap.org/planet";
     private final View view;
     private final LruCache<String,Bitmap> images=new LruCache<>(80);
@@ -23,7 +23,7 @@ final class Tiles {
     private final Set<String> loading=new HashSet<>();
     private final Set<String> frame=new LinkedHashSet<>();
     private volatile Set<String> visible=Collections.emptySet();
-    private volatile int mode=OFFLINE;
+    private volatile int mode=VECTOR;
     private volatile long retry;
     private volatile String pattern;
     private volatile int maxZoom=14;
@@ -32,17 +32,14 @@ final class Tiles {
     Source source=Tiles::download;
 
     Tiles(View view) { this.view=view; }
-    boolean enabled() { return mode!=OFFLINE; }
     int mode() { return mode; }
     int maxZoom() { return maxZoom; }
-    void enable(boolean value) { select(value ? VECTOR : OFFLINE); }
 
     void select(int value) {
-        mode=value;
+        mode=value==RASTER ? RASTER : VECTOR;
         visible=Collections.emptySet();
         retry=0;
         failed=false;
-        if (value==OFFLINE) { images.evictAll(); vectors.evictAll(); }
         view.invalidate();
     }
 
@@ -84,7 +81,7 @@ final class Tiles {
 
     private static byte[] download(String url) throws IOException {
         HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-        c.setRequestProperty("User-Agent","ThreeLocations/0.3 (https://github.com/AMBU5H-JJ/three-locations)");
+        c.setRequestProperty("User-Agent","ThreeLocations/0.3.1 (https://github.com/AMBU5H-JJ/three-locations)");
         c.setConnectTimeout(6000);
         c.setReadTimeout(9000);
         try {
@@ -168,7 +165,9 @@ final class Tiles {
     }
 
     void close() {
-        select(OFFLINE);
+        visible=Collections.emptySet();
+        images.evictAll();
+        vectors.evictAll();
         pool.shutdownNow();
     }
 }

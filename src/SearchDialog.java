@@ -80,7 +80,7 @@ final class SearchDialog {
     private void reset() {
         cancel();
         results.removeAllViews();
-        status.setText("建议带上城市和店名，例如「北京 全聚德」");
+        status.setText("可用中文搜城市。海外店铺建议用当地店名和城市名");
     }
 
     private void search() {
@@ -99,15 +99,16 @@ final class SearchDialog {
 
     private void render(String term,List<PlaceSearch.Place> places,boolean error) {
         if (places.isEmpty()) {
-            String msg=error ? "搜索服务暂不可用，请稍后重试" : "没有匹配地点，请补充城市或街道";
+            String msg=error ? "搜索服务暂不可用，请稍后重试" : "无匹配结果，可尝试当地名称和城市名";
             List<PlaceSearch.Place> local=new ArrayList<>();
-            for (int i=0;i<host.atlas.names.size();i++) {
-                String name=host.atlas.names.get(i);
-                if (name.toLowerCase(Locale.ROOT).contains(term.toLowerCase(Locale.ROOT)))
-                    local.add(new PlaceSearch.Place(name,"离线城市 · "+host.atlas.cities.get(i).label(),host.atlas.cities.get(i),true));
+            CityIndex index=host.cityIndex;
+            for (int i:index.find(term)) {
+                String us=index.usNames.get(i);
+                String detail=us.isEmpty() ? "城市参考点" : us+" · 美国";
+                local.add(new PlaceSearch.Place(index.names.get(i),detail+" · "+index.cities.get(i).label(),index.cities.get(i),true));
             }
             places=PlaceSearch.sorted(local,origin);
-            status.setText(msg+(places.isEmpty() ? "，也可在地图上选点" : "。以下为离线城市"));
+            status.setText(msg+(places.isEmpty() ? "，也可在地图上选点" : "。以下为城市参考点"));
         } else status.setText(useLocation ? "按距我的位置从近到远排列" : "按距地图中心从近到远排列");
         for (int i=0;i<Math.min(15,places.size());i++) {
             PlaceSearch.Place place=places.get(i);

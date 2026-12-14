@@ -15,7 +15,7 @@ public final class MainActivity extends Activity {
     final Meeting meeting = new Meeting();
     final TextView[] values = new TextView[3], distances = new TextView[2];
     final LinearLayout[] rows = new LinearLayout[3];
-    Atlas atlas;
+    CityIndex cityIndex;
     MapView map;
     TextView hint, online, locateButton;
     Locator locator;
@@ -70,7 +70,7 @@ public final class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(INK);
         getWindow().setNavigationBarColor(INK);
-        try { atlas = new Atlas(getAssets().open("atlas.bin")); }
+        try { cityIndex = new CityIndex(getAssets().open("cities.bin")); }
         catch (IOException e) { throw new IllegalStateException(e); }
         LinearLayout root = stack(true);
         root.setBackgroundColor(WHITE);
@@ -170,7 +170,7 @@ public final class MainActivity extends Activity {
             autoLocate=state.getBoolean("autoLocate");
         } else {
             android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-            map.tiles.select(prefs.getInt("layer",prefs.getBoolean("streets",true) ? Tiles.VECTOR : Tiles.OFFLINE));
+            map.tiles.select(prefs.getInt("layer",Tiles.VECTOR));
             autoLocate=true;
         }
         refresh();
@@ -239,7 +239,7 @@ public final class MainActivity extends Activity {
     }
 
     void refresh() {
-        online.setText(new String[]{"矢量图 ▾","标准图 ▾","离线图 ▾"}[map.tiles.mode()]);
+        online.setText(new String[]{"矢量图 ▾","标准图 ▾"}[map.tiles.mode()]);
         int a=meeting.active;
         hint.setText(a<0 ? "直线距离已更新 · 点下方位置可重选" : "点击地图设置"+ROLES[a]+" · 直线距离");
         for (int i=0; i<3; i++) {
@@ -255,14 +255,13 @@ public final class MainActivity extends Activity {
 
     void switchMap() {
         new AlertDialog.Builder(this).setTitle("地图图层")
-            .setSingleChoiceItems(new String[]{"高清矢量图 · OpenFreeMap","标准街道图 · OpenStreetMap","离线概览 · Natural Earth"},
+            .setSingleChoiceItems(new String[]{"高清矢量图 · OpenFreeMap","标准街道图 · OpenStreetMap"},
                 map.tiles.mode(),(dialog,which) -> {
                     map.tiles.select(which);
                     getPreferences(MODE_PRIVATE).edit().putInt("layer",which).apply();
                     if (which!=Tiles.VECTOR) map.zoom=Math.min(19,map.zoom);
                     refresh();
                     dialog.dismiss();
-                    if (which==Tiles.OFFLINE && map.zoom>12) tip("离线图仅提供概览，请缩小查看城市");
                 })
             .setNegativeButton("取消",null).show();
     }
