@@ -75,7 +75,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools
 mkdir -p build
 set -o pipefail
-bash build.sh 2>&1 | tee build/compile.log
+bash build.sh
 ```
 
 The script runs `tests/GeoTest.java`, compiles Java, converts classes to DEX, packages resources, aligns the APK and verifies its signature. Only use `build/three-locations.apk` after a successful build. The repository includes `assets/cities.bin`. Run `python3 tools/cities.py` to rebuild it. See [NOTICE.md](NOTICE.md) for the source and checksums.
@@ -88,7 +88,7 @@ Dependencies come from Maven Central and Google Maven. For a prepopulated cache,
 
 ## Emulator and UI tests
 
-On Linux, use KVM where authorized. Software emulation is considerably slower. Connect only one dedicated emulator to avoid collecting logs from a personal device.
+On Linux, use KVM where authorized. Software emulation is considerably slower. Connect one clean dedicated emulator. The test uses adb -e and checks the emulator property before installing.
 
 ```bash
 sdkmanager emulator 'system-images;android-34;default;x86_64'
@@ -96,16 +96,17 @@ echo no | avdmanager create avd -n Three34 -k 'system-images;android-34;default;
 "$ANDROID_HOME/emulator/emulator" -avd Three34 -no-window -no-audio -no-snapshot -no-boot-anim &
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done
-python3 -u tests/ui.py 2>&1 | tee build/ui.log
+python3 -u tests/ui.py
 ```
 
-The UI test installs and cold-starts the APK, finds the map bounds in the UI hierarchy, taps three points and checks the distances. It moves C, checks that both values change and clears the points. Screenshots and the last 2,000 lines of the test device log go into `build/`. The script attempts to save `failure.png` on failure. Build or startup errors can prevent screenshots. See the [verification record](VERIFICATION.md) for completed checks.
+The UI test installs and cold-starts the APK, finds the map bounds in the UI hierarchy, taps three points and checks the distances. It moves C, checks that both values change and clears the points. Neither success nor failure collects device logs or full-screen images. Device output stays out of the console. The test removes the temporary emulator hierarchy file in a cleanup block. See the [verification record](VERIFICATION.md) for completed checks.
 
 ## GitHub and releases
 
 - Keep stable code on `main`. Develop on feature branches and review diffs, build logs and test screenshots before merging. Follow the [release checklist](CONTRIBUTING.md). The owner decides repository visibility and licensing.
 - The Android workflow skips its job by default. After verifying runner permissions and checking that compute and storage will incur no charges, an administrator can set the Actions variable `ANDROID_FREE_CI` to `true`. The variable does not cap costs. Pushes, pull requests and manual runs from the default branch can trigger the workflow.
 - In **Actions → Android**, select a run and download the archive beginning with `android-` under **Artifacts**. Artifacts expire after three days. A skipped job provides no test result. Never upload debug keys or real user data.
+- The archive contains a fixed-format `run.log` with step outcomes and the debug APK SHA-256 when built. A successful build adds the APK. Passing JVM tests add nine app-only screenshots from fixed fixtures. Emulator failures retain earlier successful outputs. Run `python3 -m unittest discover -s tests` to check artifact privacy.
 - Test APKs use a temporary debug signature. Android blocks updates signed with a different key. Uninstalling clears local data. Before release, test on physical devices and sign with a protected, persistent release key.
 
 ## Phosphor artwork

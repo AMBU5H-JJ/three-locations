@@ -1,5 +1,7 @@
 """Exercise real map taps on one connected Android emulator."""
 import re
+import secrets
+import sys
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -10,21 +12,23 @@ BUILD = Path("build")
 
 
 def adb(*args, timeout=120):
-    return subprocess.check_output(["adb", *map(str, args)], timeout=timeout)
+    return subprocess.check_output(["adb", "-e", *map(str, args)], timeout=timeout,
+                                   stderr=subprocess.DEVNULL)
 
 
-def screenshot(name):
-    data = adb("exec-out", "screencap", "-p")
-    if not data.startswith(b"\x89PNG"):
-        raise RuntimeError("Invalid screenshot")
-    (BUILD / f"{name}.png").write_bytes(data)
+def hierarchy():
+    # Use a fresh shell-private path, never the shared sdcard or a host file.
+    path = "/data/local/tmp/three-" + secrets.token_hex(12) + ".xml"
+    try:
+        adb("shell", "uiautomator", "dump", path)
+        return ET.fromstring(adb("exec-out", "cat", path))
+    finally:
+        adb("shell", "rm", "-f", path)
 
 
 def snapshot(expected):
     for _ in range(6):
-        adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-        xml = adb("exec-out", "cat", "/sdcard/window.xml")
-        tree = ET.fromstring(xml)
+        tree = hierarchy()
         deny = next((n for n in tree.iter("node")
                      if n.get("package", "").endswith("permissioncontroller")
                      and n.get("resource-id", "").endswith("/permission_deny_button")), None)
@@ -33,10 +37,9 @@ def snapshot(expected):
             continue
         nodes = [n for n in tree.iter("node") if n.get("package") == PACKAGE]
         if any(n.get("text") == expected for n in nodes):
-            print("Found", expected, flush=True)
             return nodes
         time.sleep(1)
-    raise AssertionError((expected, [n.get("text") for n in nodes]))
+    raise AssertionError("Expected UI state missing")
 
 
 def tap(nodes, label, x=.5, y=.5):
@@ -49,15 +52,17 @@ def tap(nodes, label, x=.5, y=.5):
 def distances(nodes):
     result = [n.get("text") for n in nodes if n.get("text").endswith((" 公里", " 米"))]
     if len(result) != 2 or "0 米" in result:
-        raise AssertionError(result)
+        raise AssertionError("Invalid distance state")
     return result
 
 
 def run():
-    print(adb("install", "-r", BUILD / "three-locations.apk", timeout=240).decode())
-    print(adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity").decode())
+    if adb("shell", "getprop", "ro.kernel.qemu").strip() != b"1":
+        raise RuntimeError("Dedicated emulator required")
+    adb("install", "-r", BUILD / "three-locations.apk", timeout=240)
+    adb("shell", "am", "start", "-W", "-S", "-n", PACKAGE + "/.MainActivity")
     nodes = snapshot("等待选点")
-    screenshot("01-start")
+    print("Startup passed", flush=True)
     for x, y, expected in [
         (.25, .33, "点击地图设置对方出发点 · 直线距离"),
         (.70, .35, "点击地图设置见面地点 · 直线距离"),
@@ -66,14 +71,14 @@ def run():
         tap(nodes, "地图选点", x, y)
         nodes = snapshot(expected)
     first = distances(nodes)
-    screenshot("02-result")
+    print("Three points passed", flush=True)
     tap(nodes, "见面地点")
     nodes = snapshot("点击地图设置见面地点 · 直线距离")
     tap(nodes, "地图选点", .24, .68)
     nodes = snapshot("直线距离已更新 · 点下方位置可重选")
     if any(a == b for a, b in zip(first, distances(nodes))):
         raise AssertionError("Distances did not refresh")
-    screenshot("03-edited")
+    print("Replacement passed", flush=True)
     tap(nodes, "清空")
     tap(snapshot("清空位置"), "清空位置")
     nodes = snapshot("等待选点")
@@ -82,11 +87,15 @@ def run():
     print("UI test passed")
 
 
-if __name__ == "__main__":
+def main():
     try:
         run()
     except Exception:
-        screenshot("failure")
-        raise
-    finally:
-        (BUILD / "logcat.log").write_bytes(adb("logcat", "-d", "-t", "2000"))
+        # Never emit command output, UI text, XML, device logs or screen pixels.
+        print("UI test failed", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -73,7 +73,7 @@ export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools
 mkdir -p build
 set -o pipefail
-bash build.sh 2>&1 | tee build/compile.log
+bash build.sh
 ```
 
 脚本先执行 `tests/GeoTest.java`，再编译代码、转换 DEX、打包资源、对齐和验签。只使用本次命令成功生成的 `build/three-locations.apk`。`assets/cities.bin` 已随仓库提供。如需更新，可用 `python3 tools/cities.py` 重新生成，数据来源和校验见 [NOTICE.md](NOTICE.md)。
@@ -86,7 +86,7 @@ bash build.sh 2>&1 | tee build/compile.log
 
 ## 模拟器与 UI 测试
 
-在已授权使用 KVM 的 Linux 云机可执行以下命令。无加速时软件模拟耗时显著增加。测试只连接一台专用模拟器，避免收集个人设备日志。
+在已授权使用 KVM 的 Linux 云机可执行以下命令。无加速时软件模拟耗时显著增加。只连接一台干净的专用模拟器。脚本通过 adb -e 选择模拟器，并在安装前检查模拟器属性。
 
 ```bash
 sdkmanager emulator 'system-images;android-34;default;x86_64'
@@ -94,16 +94,17 @@ echo no | avdmanager create avd -n Three34 -k 'system-images;android-34;default;
 "$ANDROID_HOME/emulator/emulator" -avd Three34 -no-window -no-audio -no-snapshot -no-boot-anim &
 adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done
-python3 -u tests/ui.py 2>&1 | tee build/ui.log
+python3 -u tests/ui.py
 ```
 
-UI 测试安装 APK、冷启动、从 UI 层级读取地图边界、模拟三次点击、检查两条距离、改选 C 并确认两条距离变化、清空。截图及测试设备最后 2000 行日志保存在 `build/`。脚本失败时尝试保存 `failure.png`。构建或启动失败可能没有截图。实际通过项见 [验证记录](VERIFICATION.md)。
+UI 测试安装 APK、冷启动、从 UI 层级读取地图边界、模拟三次点击、检查两条距离、改选 C 并确认两条距离变化、清空。成功和失败均不抓取设备日志或全屏截图，不输出设备返回值。UI 层级仅在模拟器临时文件与内存中处理，读取后立即尝试清理。实际通过项见 [验证记录](VERIFICATION.md)。
 
 ## GitHub 与发布
 
 - `main` 用于稳定版本，开发在独立功能分支进行，合并前检查差异、构建日志和测试截图。发布前按 [发布清单](CONTRIBUTING.md) 审核。仓库可见性和许可由所有者决定。
 - Actions 默认跳过。核实计算和存储都不会产生费用、运行器权限已获许可后，仓库管理员可将 Actions 变量 `ANDROID_FREE_CI` 设为 `true`。这个开关本身不控制账单。推送、PR 或默认分支上的手动运行均可触发。
 - 在 Actions → Android → 对应运行 → Artifacts 下载 `android-` 开头的压缩包，保留 3 天。Skipped 不代表通过。禁止上传调试密钥和真实用户数据。
+- 下载包中的 `run.log` 只含阶段结果与已构建 APK 的 SHA-256。构建通过才附调试 APK，JVM 测试也通过才附 9 张固定测试场景的应用视图截图。模拟器失败时仍可下载此前成功阶段的结果。运行 `python3 -m unittest discover -s tests` 检查产物边界。
 - 测试包采用临时调试签名。签名不同的包不能直接覆盖，卸载将清除本地数据。正式发布需通过真机验收并使用受保护的持久密钥重新签名。
 
 ## Phosphor 图稿

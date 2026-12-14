@@ -18,32 +18,44 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: SDK and APK
-        shell: bash
-        run: |
-          mkdir -p build
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools 2>&1 | tee build/sdk.log
-          bash build.sh 2>&1 | tee build/build.log
+      - name: Test diagnostic privacy
+        id: privacy
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
+      - name: SDK
+        id: sdk
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools
+      - name: Debug APK and core tests
+        id: build
+        run: bash build.sh
       - name: Android view tests on JVM
-        shell: bash
-        run: bash tests/jvm/run.sh 2>&1 | tee build/jvm.log
+        id: jvm
+        run: bash tests/jvm/run.sh
       - name: Enable emulator acceleration
         run: |
           if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
       - uses: reactivecircus/android-emulator-runner@v2
+        id: emulator
         with:
           api-level: 34
           arch: x86_64
           disable-animations: true
-          script: bash -o pipefail -c 'python3 -u tests/ui.py 2>&1 | tee build/ui.log'
-      - uses: actions/upload-artifact@v4
+          script: python3 -u tests/ui.py
+      - name: Prepare approved diagnostics
+        id: stage
         if: always()
+        env:
+          PRIVACY_RESULT: ${{ steps.privacy.outcome }}
+          SDK_RESULT: ${{ steps.sdk.outcome }}
+          BUILD_RESULT: ${{ steps.build.outcome }}
+          JVM_RESULT: ${{ steps.jvm.outcome }}
+          EMULATOR_RESULT: ${{ steps.emulator.outcome }}
+        run: python3 tools/ci_artifacts.py
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.stage.outcome == 'success'
         with:
           name: android-${{ github.run_id }}-${{ github.run_attempt }}
           retention-days: 3
-          path: |
-            build/*.apk
-            build/*.png
-            build/*.log
+          if-no-files-found: error
+          path: ${{ steps.stage.outputs.folder }}
