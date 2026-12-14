@@ -190,9 +190,10 @@ public class ActivityTest {
         activity.located(new Geo(31.23,121.47),false);
         activity.search.service=term -> {
             assertEquals("示例饭店",term);
-            return "[{\"name\":\"示例饭店西店\",\"lat\":30,\"lon\":120},"+
-                "{\"name\":\"示例饭店东店\",\"display_name\":\"示例饭店东店, 东街 5 号\",\"lat\":\"31.231\",\"lon\":\"121.471\"},"+
-                "{\"name\":\"无效坐标\",\"lat\":99,\"lon\":0}]";
+            return java.util.Arrays.asList(
+                new PlaceSearch.Place("示例饭店西店","",new Geo(30,120),false),
+                new PlaceSearch.Place("示例饭店东店","",new Geo(31.231,121.471),false),
+                new PlaceSearch.Place("无效坐标","",new Geo(89,0),false));
         };
         activity.edit(2);
         AlertDialog dlg=ShadowAlertDialog.getLatestAlertDialog();
@@ -221,6 +222,56 @@ public class ActivityTest {
         assertEquals("示例饭店东店",activity.names[2]);
         assertTrue(activity.distances[0].getText().toString().endsWith("米"));
         assertEquals(31.231,activity.meeting.points[2].lat,.00001);
+    }
+
+    @Test public void attributionOpensWithoutChangingLayers() {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        activity.online.performClick();
+        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEUTRAL).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.widget.TextView credits=ShadowAlertDialog.getLatestAlertDialog().findViewById(android.R.id.message);
+        assertTrue(credits.getText().toString().contains("ODbL"));
+        assertTrue(java.util.Arrays.stream(credits.getUrls()).anyMatch(link ->
+                link.getURL().equals("https://www.openstreetmap.org/copyright")));
+        assertEquals(Tiles.VECTOR,activity.map.tiles.mode());
+    }
+
+    @Test public void localSearchReadsOnlyVisibleCachedPoiWithoutDownloads() throws Exception {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        Tiles tiles=activity.map.tiles;
+        java.util.concurrent.atomic.AtomicInteger downloads=new java.util.concurrent.atomic.AtomicInteger();
+        tiles.source=url -> {
+            downloads.incrementAndGet();
+            if (url.endsWith("/planet"))
+                return "{\"tiles\":[\"https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf\"]}".getBytes("UTF-8");
+            return Tiles.read(new java.io.FileInputStream("tests/data/14-8710-5744.pbf.gz"));
+        };
+        VectorTile tile=tiles.loadVector("14/8710/5744.pbf");
+        VectorTile.Label poi=tile.labels.stream().filter(l -> l.type==VectorTile.POI).findFirst().get();
+        assertTrue(tiles.findPlaces(poi.text).isEmpty());
+        tiles.beginFrame();
+        tiles.vector(14,8710,5744);
+        tiles.vector(14,8711,5744); // Missing neighbor must not cause a fetch.
+        tiles.endFrame(false);
+        Geo expected=Geo.fromWorld((8710+poi.x/4096.0)/16384,(5744+poi.y/4096.0)/16384);
+        java.util.List<PlaceSearch.Place> found=activity.search.find(poi.text.toUpperCase(java.util.Locale.ROOT),expected);
+        assertEquals(poi.text,found.get(0).title);
+        assertEquals(0,found.get(0).point.km(expected),.00001);
+        assertFalse(found.get(0).city);
+        tiles.select(Tiles.RASTER);
+        assertTrue(tiles.findPlaces(poi.text).isEmpty());
+        assertTrue(activity.search.find("美国纽约",expected).get(0).city);
+        assertEquals(2,downloads.get());
+    }
+
+    @Test public void closedSearchRejectsLateResults() throws Exception {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        PlaceSearch search=activity.search;
+        java.util.concurrent.atomic.AtomicBoolean received=new java.util.concurrent.atomic.AtomicBoolean();
+        search.submit("美国纽约",null,places -> received.set(true)).get(5,TimeUnit.SECONDS);
+        search.close();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(received.get());
     }
 
     @Test public void permissionDenialAndSearchFailure() throws Exception {

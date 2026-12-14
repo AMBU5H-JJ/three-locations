@@ -1,0 +1,14 @@
+<resources>
+    <string name="search_hint">City or business on the map</string>
+    <string name="search_scope">Search cities and loaded vector map labels. Zoom to the neighborhood before searching for a business.</string>
+    <string name="search_raster">City search only. For businesses, switch to the vector map and zoom in.</string>
+    <string name="search_privacy">On-device search. Queries stay local · © OpenStreetMap contributors</string>
+    <string name="search_empty">No match. Try a city or zoom in on the vector map and use the local business name.</string>
+    <string name="by_position">Nearest to your location first</string>
+    <string name="by_center">Nearest to map center first</string>
+    <string name="city_point">City reference point</string>
+    <string name="us_city_point">%1$s · US city reference point</string>
+    <string name="map_point">Vector map label</string>
+    <string name="map_credits">Map credits</string>
+    <string name="map_sources">© OpenStreetMap contributors · ODbL 1.0\nhttps://www.openstreetmap.org/copyright\n\nOpenFreeMap\nhttps://openfreemap.org/\n\n© OpenMapTiles\nhttps://openmaptiles.org/\n\nCity reference points from Natural Earth (public domain)\nhttps://www.naturalearthdata.com/</string>
+</resources>

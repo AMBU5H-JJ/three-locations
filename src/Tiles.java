@@ -61,6 +61,28 @@ final class Tiles {
         return vectors.get(z+"/"+Math.floorMod(x,1<<z)+"/"+y+".pbf");
     }
 
+    // Read only current-frame cached POIs. Never call get/vector, queue work or fetch tiles.
+    List<PlaceSearch.Place> findPlaces(String term) {
+        List<PlaceSearch.Place> matches=new ArrayList<>();
+        String query=term.trim().toLowerCase(Locale.ROOT);
+        if (mode!=VECTOR || query.isEmpty()) return matches;
+        for (String key:visible) {
+            if (Thread.currentThread().isInterrupted()) break;
+            if (!key.endsWith(".pbf")) continue;
+            VectorTile tile=vectors.get(key);
+            if (tile==null) continue;
+            String[] parts=key.substring(0,key.length()-4).split("/");
+            int n=1<<Integer.parseInt(parts[0]);
+            int x=Integer.parseInt(parts[1]), y=Integer.parseInt(parts[2]);
+            for (VectorTile.Label label:tile.labels) {
+                if (label.type!=VectorTile.POI || !label.text.toLowerCase(Locale.ROOT).contains(query)) continue;
+                Geo point=Geo.fromWorld((x+label.x/4096.0)/n,(y+label.y/4096.0)/n);
+                matches.add(new PlaceSearch.Place(label.text,"",point,false));
+            }
+        }
+        return matches;
+    }
+
     void endFrame(boolean settled) {
         if (!visible.equals(frame)) visible=new LinkedHashSet<>(frame);
         if (pool.isShutdown()) return;

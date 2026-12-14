@@ -15,13 +15,12 @@ public final class MainActivity extends Activity {
     final Meeting meeting = new Meeting();
     final TextView[] values = new TextView[3], distances = new TextView[2];
     final LinearLayout[] rows = new LinearLayout[3];
-    CityIndex cityIndex;
     MapView map;
     TextView hint, online, locateButton;
     Locator locator;
     Geo devicePosition;
     final String[] names = new String[3];
-    final PlaceSearch search = new PlaceSearch();
+    PlaceSearch search;
     private boolean autoLocate;
 
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
@@ -70,6 +69,7 @@ public final class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         getWindow().setStatusBarColor(INK);
         getWindow().setNavigationBarColor(INK);
+        CityIndex cityIndex;
         try { cityIndex = new CityIndex(getAssets().open("cities.bin")); }
         catch (IOException e) { throw new IllegalStateException(e); }
         LinearLayout root = stack(true);
@@ -93,6 +93,7 @@ public final class MainActivity extends Activity {
         root.addView(bar,-1,dp(52));
         FrameLayout frame = new FrameLayout(this);
         map = new MapView(this);
+        search = new PlaceSearch(cityIndex,map.tiles::findPlaces);
         frame.addView(map,-1,-1);
         locateButton = action("定位",v -> {
             if (locator.pending()) return;
@@ -263,7 +264,16 @@ public final class MainActivity extends Activity {
                     refresh();
                     dialog.dismiss();
                 })
+            .setNeutralButton(R.string.map_credits,(d,w) -> showCredits())
             .setNegativeButton("取消",null).show();
+    }
+
+    private void showCredits() {
+        AlertDialog dialog=new AlertDialog.Builder(this)
+            .setTitle(R.string.map_credits).setMessage(R.string.map_sources)
+            .setPositiveButton(android.R.string.ok,null).show();
+        TextView message=dialog.findViewById(android.R.id.message);
+        if (message!=null) android.text.util.Linkify.addLinks(message,android.text.util.Linkify.WEB_URLS);
     }
 
     void edit(int slot) {

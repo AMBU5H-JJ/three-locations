@@ -1,14 +1,12 @@
 package app.threelocations;
 
-import android.os.*;
-import android.util.LruCache;
-import java.io.*;
-import java.net.*;
+import android.os.Handler;
+import android.os.Looper;
+import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
-import org.json.*;
 
-/** Search is explicit, never per-keystroke. Coordinates are used for local ranking only. */
+/** No query history. Only the local ranker receives the user's position. */
 final class PlaceSearch {
     static final class Place {
         final String title, address;
@@ -22,58 +20,17 @@ final class PlaceSearch {
         }
     }
 
-    interface Result { void accept(List<Place> results,boolean error); }
-    interface Service { String get(String term) throws IOException; }
-    Service service=PlaceSearch::download;
+    interface Service { List<Place> find(String term) throws IOException; }
+    interface Result { void accept(List<Place> results); }
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private static final LruCache<String,List<Place>> cache = new LruCache<>(30);
-    private static long nextAllowed;
+    private final CityIndex cities;
+    Service service;
+    private volatile boolean closed;
 
-    private static synchronized void throttle() throws InterruptedException {
-        long delay=nextAllowed-SystemClock.elapsedRealtime();
-        if (delay>0) Thread.sleep(delay);
-        nextAllowed=SystemClock.elapsedRealtime()+1100;
-    }
-
-    private static String download(String term) throws IOException {
-        String base="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15&accept-language=zh-CN,zh,en&q=";
-        HttpURLConnection c=(HttpURLConnection)new URL(base+URLEncoder.encode(term,"UTF-8")).openConnection();
-        c.setUseCaches(false);
-        c.setConnectTimeout(6000);
-        c.setReadTimeout(8000);
-        c.setInstanceFollowRedirects(false);
-        c.setRequestProperty("User-Agent","ThreeLocations/0.2 (https://github.com/AMBU5H-JJ/three-locations)");
-        try {
-            if (c.getResponseCode()!=200) throw new IOException();
-            try (Reader r=new InputStreamReader(c.getInputStream(),"UTF-8")) {
-                StringBuilder data=new StringBuilder();
-                char[] buf=new char[4096];
-                for (int n;(n=r.read(buf))!=-1;) {
-                    if (data.length()+n>524288) throw new IOException();
-                    data.append(buf,0,n);
-                }
-                return data.toString();
-            }
-        } finally { c.disconnect(); }
-    }
-
-    static List<Place> parse(String json) throws JSONException {
-        JSONArray items=new JSONArray(json);
-        List<Place> places=new ArrayList<>();
-        for (int i=0;i<items.length();i++) {
-            JSONObject o=items.optJSONObject(i);
-            if (o==null) continue;
-            double lat=o.optDouble("lat"),lon=o.optDouble("lon");
-            if (!(Math.abs(lat)<=85.05112878 && Math.abs(lon)<=180)) continue;
-            String label=o.optString("display_name","").trim();
-            String name=o.optString("name","").trim();
-            if (name.isEmpty()) name=label.split("[,，]",2)[0];
-            if (name.isEmpty()) continue;
-            if (label.startsWith(name)) label=label.substring(name.length()).replaceFirst("^[,， ]+","");
-            places.add(new Place(name,label,new Geo(lat,lon),false));
-        }
-        return places;
+    PlaceSearch(CityIndex cities,Service service) {
+        this.cities=cities;
+        this.service=service;
     }
 
     static List<Place> sorted(List<Place> places,Geo center) {
@@ -82,24 +39,33 @@ final class PlaceSearch {
         return ranked;
     }
 
+    List<Place> find(String term,Geo center) {
+        List<Place> matches=new ArrayList<>();
+        try {
+            for (Place p:service.find(term)) {
+                if (Math.abs(p.point.lat)<=85.05112878 && !p.title.trim().isEmpty()) matches.add(p);
+            }
+        } catch (IOException unavailable) {
+            // An unavailable source must not trigger a request to another endpoint.
+        }
+        if (Thread.currentThread().isInterrupted()) return Collections.emptyList();
+        for (int i:cities.find(term)) {
+            matches.add(new Place(cities.names.get(i),cities.usNames.get(i),cities.cities.get(i),true));
+        }
+        return sorted(matches,center);
+    }
+
     Future<?> submit(String term,Geo center,Result callback) {
         return worker.submit(() -> {
-            try {
-                List<Place> places=cache.get(term);
-                if (places==null) {
-                    throttle();
-                    places=parse(service.get(term));
-                    cache.put(term,places);
-                }
-                List<Place> ranked=sorted(places,center);
-                main.post(() -> callback.accept(ranked,false));
-            } catch (IOException | JSONException e) {
-                main.post(() -> callback.accept(Collections.emptyList(),true));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
+            List<Place> ranked=find(term,center);
+            if (!closed && !Thread.currentThread().isInterrupted())
+                main.post(() -> { if (!closed) callback.accept(ranked); });
         });
     }
 
-    void close() { worker.shutdownNow(); }
+    void close() {
+        closed=true;
+        worker.shutdownNow();
+        main.removeCallbacksAndMessages(null);
+    }
 }

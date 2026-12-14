@@ -17,12 +17,12 @@ The app interface is in Chinese. The labels below match the controls on screen.
 | Point | How to set it |
 | --- | --- |
 | `A` Your starting point · 我的出发点 | Allow approximate or precise location at startup to center the map and set A. You can also pick a point manually or tap **定位** to retry. |
-| `B` Their starting point · 对方出发点 | Tap the row, then tap the map. Or tap **搜索** to search for a place or address. |
-| `C` Meeting place · 见面地点 | Search for a business and city. Check the name, address and distance to pick the right branch. |
+| `B` Their starting point · 对方出发点 | Tap the row, then tap the map. Or tap **搜索** to search for a city or a loaded place name. |
+| `C` Meeting place · 见面地点 | Zoom into the neighborhood on the vector map. Search by business name and verify the marker and distance. |
 
 Once all three points are set, the map fits them on screen and shows **A → C** and **B → C**. To move a point, tap its row and then tap the map. To enter WGS84 coordinates, tap **用经纬度** in the search dialog. **清空** asks for confirmation before clearing all three points.
 
-Results are sorted by distance from your device or, if its location is unknown, from the map center. The search service may omit nearby branches.
+Results are sorted by distance from your device or, if its location is unknown, from the map center. Up to 15 results are shown. A label may not mark the exact entrance.
 
 The dashed lines connect each starting point to C. The app uses the Haversine formula and a mean Earth radius of 6,371.0088 km to calculate the shortest distance along a sphere. Elevation, roads and traffic are excluded. The app does not calculate a midpoint, directions or travel times.
 
@@ -57,9 +57,11 @@ If loading fails, the app shows a message and can retry after about a minute. Yo
 
 **Map requests.** The vector layer reads tile templates from the [OpenFreeMap catalog](https://tiles.openfreemap.org/planet). The standard layer uses raster tiles from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) with an app identifier and HTTP caching under the [tile policy](https://operations.osmfoundation.org/policies/tiles/). Providers can see your IP address and the requested map area, including the area around a location fix. Pending requests may finish after a layer change, and cached tiles may remain. See [map credits](NOTICE.md).
 
-**Search.** When you submit a search with the button or keyboard, [Nominatim](https://nominatim.org/release-docs/latest/api/Search/) receives the query and sees your IP address. The app does not attach device coordinates or send keystrokes for autocomplete. Avoid sensitive queries. Results are cached in memory, with at least 1.1 seconds between requests per process. The public endpoint is intended here for small-scale testing. Availability, coverage and accuracy vary. Before wider distribution, review the [usage policy](https://operations.osmfoundation.org/policies/nominatim/) and evaluate app-wide rate limiting, alternative providers or self-hosting.
+**Search on the P0 branch.** A button or keyboard submission matches cities and place names from already loaded vector tiles on the device. No search terms or device coordinates are sent for lookup. Searching triggers no tile downloads. Moving the map or selecting a result can still load tiles. The raster layer supports city lookup only. The layer menu includes map credits and license links.
 
-Chinese queries are sent as typed. Results prefer Chinese names, but some places have no translation. Try a local name and city such as `Times Square, New York`. If the online search fails or returns nothing, a built-in city index can match names such as 纽约, 美国洛杉矶, 旧金山 and 三藩市. Natural Earth reference points give approximate city locations only. The app no longer includes an offline world map. Web Mercator limits latitude to about ±85.0511°.
+Try 纽约, 美国洛杉矶, 旧金山 or 三藩市 for cities. For a business, zoom into the neighborhood first, wait for tiles to load and type its map name. Coverage depends on tile labels. There is no automatic translation, global address lookup or offline world map. Natural Earth city points are approximate. Web Mercator limits latitude to about ±85.0511°.
+
+Older builds contacted public Nominatim directly. Its [policy](https://operations.osmfoundation.org/policies/nominatim/) limits aggregate traffic across all users to one request per second and requires service switching on request. This branch removes the endpoint entirely, including fallback requests. Previously installed binaries are unaffected.
 
 ## Build the APK
 

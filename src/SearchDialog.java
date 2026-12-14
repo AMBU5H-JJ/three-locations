@@ -31,9 +31,10 @@ final class SearchDialog {
         LinearLayout bar=host.stack(false);
         input=new EditText(host);
         input.setSingleLine(true);
-        input.setHint("饭店、商场、地址…");
+        input.setHint(R.string.search_hint);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         input.setTextSize(16);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         bar.addView(input,host.fill());
         TextView go=host.action("搜索",v -> search());
         go.setTextColor(WHITE);
@@ -47,7 +48,7 @@ final class SearchDialog {
         ScrollView scroll=new ScrollView(host);
         scroll.addView(results);
         body.addView(scroll,new LinearLayout.LayoutParams(-1,-2,1));
-        body.addView(host.text("© OpenStreetMap contributors · 搜索词会发送至 Nominatim",11,GRAY,false));
+        body.addView(host.text(host.getString(R.string.search_privacy),11,GRAY,false));
         dialog=new AlertDialog.Builder(host).setTitle("搜索"+ROLES[slot]).setView(body)
                 .setNegativeButton("取消",null)
                 .setNeutralButton("用经纬度",(d,w) -> host.coordinates(slot)).create();
@@ -80,7 +81,7 @@ final class SearchDialog {
     private void reset() {
         cancel();
         results.removeAllViews();
-        status.setText("可用中文搜城市。海外店铺建议用当地店名和城市名");
+        status.setText(host.map.tiles.mode()==Tiles.VECTOR ? R.string.search_scope : R.string.search_raster);
     }
 
     private void search() {
@@ -91,25 +92,15 @@ final class SearchDialog {
         int id=revision;
         host.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(input.getWindowToken(),0);
         status.setText("正在查找地点…");
-        request=host.search.submit(term,origin,(places,error) -> {
+        request=host.search.submit(term,origin,places -> {
             if (id!=revision || !dialog.isShowing() || host.isDestroyed()) return;
-            render(term,places,error);
+            render(places);
         });
     }
 
-    private void render(String term,List<PlaceSearch.Place> places,boolean error) {
-        if (places.isEmpty()) {
-            String msg=error ? "搜索服务暂不可用，请稍后重试" : "无匹配结果，可尝试当地名称和城市名";
-            List<PlaceSearch.Place> local=new ArrayList<>();
-            CityIndex index=host.cityIndex;
-            for (int i:index.find(term)) {
-                String us=index.usNames.get(i);
-                String detail=us.isEmpty() ? "城市参考点" : us+" · 美国";
-                local.add(new PlaceSearch.Place(index.names.get(i),detail+" · "+index.cities.get(i).label(),index.cities.get(i),true));
-            }
-            places=PlaceSearch.sorted(local,origin);
-            status.setText(msg+(places.isEmpty() ? "，也可在地图上选点" : "。以下为城市参考点"));
-        } else status.setText(useLocation ? "按距我的位置从近到远排列" : "按距地图中心从近到远排列");
+    private void render(List<PlaceSearch.Place> places) {
+        if (places.isEmpty()) status.setText(R.string.search_empty);
+        else status.setText(useLocation ? R.string.by_position : R.string.by_center);
         for (int i=0;i<Math.min(15,places.size());i++) {
             PlaceSearch.Place place=places.get(i);
             LinearLayout row=host.stack(true);
@@ -120,7 +111,9 @@ final class SearchDialog {
             String distance=km<1 ? Math.round(km*1000)+" 米" : String.format(Locale.ROOT,"%.1f 公里",km);
             title.addView(host.text("  "+distance,12,GREEN,true));
             row.addView(title,-1,-2);
-            TextView address=host.text(place.address,13,GRAY,false);
+            String detail=place.city ? (place.address.isEmpty() ? host.getString(R.string.city_point) :
+                    host.getString(R.string.us_city_point,place.address)) : host.getString(R.string.map_point);
+            TextView address=host.text(detail+" · "+place.point.label(),13,GRAY,false);
             address.setMaxLines(3);
             address.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(address,-1,-2);
