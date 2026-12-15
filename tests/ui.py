@@ -72,6 +72,23 @@ def run():
         nodes = snapshot(expected)
     first = distances(nodes)
     print("Three points passed", flush=True)
+    # Use either resource locale. Do not submit any coordinates to the network.
+    chinese = any(n.get("text") == "实际车程" for n in nodes)
+    tap(nodes, "实际车程" if chinese else "Driving")
+    check = "查车程" if chinese else "Check drive"
+    nodes = snapshot(check)
+    if sum(n.get("text") == "—" for n in nodes) != 2:
+        raise AssertionError("Straight distances shown as road trips")
+    tap(nodes, check)
+    snapshot("确认查询" if chinese else "Confirm")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(snapshot(check), "推荐" if chinese else "Suggest")
+    snapshot("确认查询" if chinese else "Confirm")
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap(snapshot(check), "直线距离" if chinese else "Straight line")
+    nodes = snapshot("直线距离已更新 · 点下方位置可重选")
+    if distances(nodes) != first:
+        raise AssertionError("Mode change changed selection")
     tap(nodes, "见面地点")
     nodes = snapshot("点击地图设置见面地点 · 直线距离")
     tap(nodes, "地图选点", .24, .68)

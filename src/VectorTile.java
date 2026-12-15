@@ -17,11 +17,12 @@ final class VectorTile {
     int weight;
 
     static final class Label {
-        final String text;
+        final String text,kind;
         final int type;
         final float x,y,angle,length;
-        Label(String text,int type,float x,float y,float angle,float length) {
+        Label(String text,String kind,int type,float x,float y,float angle,float length) {
             this.text=text;
+            this.kind=kind;
             this.type=type;
             this.x=x;
             this.y=y;
@@ -73,7 +74,7 @@ final class VectorTile {
 
     private void feature(String layer,Cursor data,List<String> keys,List<String> values,float scale) throws IOException {
         int type=0;
-        String kind="",name="",zh="",en="";
+        String kind="",subclass="",name="",zh="",en="";
         Cursor geom=null;
         while (data.more()) {
             int tag=data.number();
@@ -85,6 +86,7 @@ final class VectorTile {
                     String value=values.get(v);
                     switch (keys.get(k)) {
                         case "class": kind=value; break;
+                        case "subclass": subclass=value; break;
                         case "name": name=value; break;
                         case "name:zh": case "name_zh": case "name:zh-Hans": zh=value; break;
                         case "name:en": case "name_en": en=value; break;
@@ -128,7 +130,8 @@ final class VectorTile {
         else if (name.isEmpty()) name=en;
         if (style<0 && (label<0 || name.isEmpty() || name.length()>80 || labels.size()>=6000)) return;
         if (style>=0 && paths[style]==null) paths[style]=new Path();
-        geometry(geom,scale,style<0 ? null : paths[style],name,label);
+        String category=label==POI ? VenueFinder.category(kind,subclass) : null;
+        geometry(geom,scale,style<0 ? null : paths[style],name,label,category);
     }
 
     private static int road(String kind) {
@@ -143,7 +146,7 @@ final class VectorTile {
         }
     }
 
-    private void geometry(Cursor g,float scale,Path path,String text,int label) throws IOException {
+    private void geometry(Cursor g,float scale,Path path,String text,int label,String category) throws IOException {
         int x=0,y=0;
         float anchorX=0,anchorY=0,longest=0,angle=0;
         boolean seen=false;
@@ -183,7 +186,7 @@ final class VectorTile {
             }
         }
         if (seen && label>=0 && anchorX>=0 && anchorX<4096 && anchorY>=0 && anchorY<4096)
-            labels.add(new Label(text,label,anchorX,anchorY,angle,longest));
+            labels.add(new Label(text,category,label,anchorX,anchorY,angle,longest));
     }
 
     /** Bounded protobuf reader. Unknown fields are skipped, including 64-bit IDs. */

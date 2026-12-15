@@ -165,7 +165,7 @@ final class MapView extends View {
         Geo[] points = host.meeting.points;
         paint.setStrokeWidth(dp*2);
         paint.setPathEffect(new DashPathEffect(new float[]{6*dp,4*dp},0));
-        for (int i=0; i<2; i++) if (points[i]!=null && points[2]!=null) {
+        for (int i=0; i<2; i++) if (!host.trips.driving && points[i]!=null && points[2]!=null) {
             paint.setColor(COLORS[i]);
             float a=px(points[i]), b=px(points[2]);
             if (Math.abs(a-b)>size/2) {

@@ -328,4 +328,227 @@ public class ActivityTest {
         assertEquals("—",activity.distances[0].getText().toString());
         assertEquals("—",activity.distances[1].getText().toString());
     }
+    private void startTrips() {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        root=activity.findViewById(android.R.id.content);
+        activity.map.tiles.source=url -> { throw new java.io.IOException(); };
+        activity.place(0,new Geo(0,-.01),"A");
+        activity.place(1,new Geo(0,.01),"B");
+        activity.trips.places=center -> java.util.Arrays.asList(
+            new Trips.Venue("示例影院","cinema",new Geo(.0002,0)),
+            new Trips.Venue("示例剧院","theatre",new Geo(-.0003,.0004)),
+            new Trips.Venue("示例游戏厅","amusement_arcade",new Geo(.0005,-.0006)));
+    }
+
+    private void press(int id) {
+        java.util.ArrayList<View> found=new java.util.ArrayList<>();
+        root.findViewsWithText(found,activity.getString(id),View.FIND_VIEWS_WITH_TEXT);
+        for (View v:found) if (v.isClickable() && v.getVisibility()==View.VISIBLE) {
+            v.performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            return;
+        }
+        fail("Missing control "+id);
+    }
+
+    private void respond(int which) {
+        ShadowAlertDialog.getLatestAlertDialog().getButton(which).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private void awaitResult(java.util.function.BooleanSupplier ready) throws Exception {
+        for (int i=0;i<150 && !ready.getAsBoolean();i++) {
+            Thread.sleep(15);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue(ready.getAsBoolean());
+    }
+
+    @Test public void directShuffleAndUndoToEmpty() throws Exception {
+        startTrips();
+        activity.trips.routing.source=url -> { throw new AssertionError("Unexpected request"); };
+        press(R.string.recommend);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> activity.meeting.points[2]!=null);
+        String first=activity.names[2];
+        press(R.string.recommend);
+        String second=activity.names[2];
+        assertNotEquals(first,second);
+        press(R.string.recommend);
+        assertNotEquals(first,activity.names[2]);
+        assertNotEquals(second,activity.names[2]);
+        press(R.string.undo);
+        assertEquals(second,activity.names[2]);
+        press(R.string.undo);
+        assertEquals(first,activity.names[2]);
+        press(R.string.undo);
+        assertNull(activity.meeting.points[2]);
+        assertEquals(2,activity.meeting.active);
+    }
+
+    @Test public void drivingConsentAndRouteInvalidation() throws Exception {
+        startTrips();
+        activity.place(2,new Geo(0,0),"手选");
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        activity.trips.routing.source=url -> {
+            calls.incrementAndGet();
+            assertEquals("router.project-osrm.org",url.getHost());
+            assertTrue(url.getPath().endsWith("-0.01000,0.00000;0.01000,0.00000;0.00000,0.00000"));
+            assertFalse(url.toString().contains("手选"));
+            return "{\"code\":\"Ok\",\"distances\":[[1000],[null]],\"durations\":[[121],[null]]}";
+        };
+        press(R.string.car_mode);
+        assertEquals("—",activity.distances[0].getText().toString());
+        press(R.string.query_drive);
+        respond(AlertDialog.BUTTON_NEGATIVE);
+        assertEquals(0,calls.get());
+        press(R.string.query_drive);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> activity.distances[0].getText().toString().contains("3 分钟"));
+        assertEquals("无可行路线",activity.distances[1].getText().toString());
+        assertEquals(1,calls.get());
+        activity.place(0,new Geo(0,-.011));
+        assertEquals("—",activity.distances[0].getText().toString());
+        press(R.string.direct_mode);
+        assertTrue(activity.distances[0].getText().toString().contains("公里"));
+    }
+
+    @Test public void carShuffleUsesOneTableAndRestoresPreviousTrip() throws Exception {
+        startTrips();
+        activity.place(2,new Geo(.001,0),"原地点");
+        java.util.concurrent.atomic.AtomicInteger calls=new java.util.concurrent.atomic.AtomicInteger();
+        activity.trips.routing.source=url -> {
+            calls.incrementAndGet();
+            assertTrue(url.getQuery().contains("sources=0;1&destinations=2;3;4"));
+            return "{\"code\":\"Ok\",\"distances\":[[1500,1600,1700],[1600,1700,1800]],"+
+                    "\"durations\":[[420,540,660],[480,600,720]]}";
+        };
+        press(R.string.car_mode);
+        press(R.string.recommend);
+        assertEquals(0,calls.get());
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> !"原地点".equals(activity.names[2]));
+        String first=activity.names[2], leg=activity.distances[0].getText().toString();
+        assertTrue(leg.contains("分钟"));
+        draw("driving");
+        activity.trips.details.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.widget.TextView detail=ShadowAlertDialog.getLatestAlertDialog().findViewById(android.R.id.message);
+        assertTrue(detail.getText().toString().contains("50%"));
+        ShadowAlertDialog.getLatestAlertDialog().dismiss();
+        press(R.string.recommend);
+        assertNotEquals(first,activity.names[2]);
+        assertNotEquals(leg,activity.distances[0].getText().toString());
+        press(R.string.undo);
+        assertEquals(first,activity.names[2]);
+        assertEquals(leg,activity.distances[0].getText().toString());
+        press(R.string.undo);
+        assertEquals("原地点",activity.names[2]);
+        assertEquals("—",activity.distances[0].getText().toString());
+        assertEquals(1,calls.get());
+    }
+
+    @Test public void badTablesAndVenueCategories() throws Exception {
+        DrivingTable service=new DrivingTable();
+        Geo p=new Geo(1,1);
+        for (String json:new String[]{"{}", "{\"code\":\"Ok\",\"distances\":[],\"durations\":[]}",
+                "{\"code\":\"Ok\",\"distances\":[[-1],[3]],\"durations\":[[4],[5]]}"}) {
+            service.source=url -> json;
+            assertThrows(java.io.IOException.class,() -> service.query(p,p,
+                    java.util.Collections.singletonList(new Trips.Venue("X","cinema",p))));
+        }
+        assertNull(VenueFinder.category("restaurant","cafe"));
+        assertEquals("karaoke",VenueFinder.category("leisure","karaoke"));
+        assertEquals("cinema",VenueFinder.category("cinema",""));
+    }
+    @Test public void realVectorVenueLookup() throws Exception {
+        activity=Robolectric.buildActivity(MainActivity.class).setup().get();
+        root=activity.findViewById(android.R.id.content);
+        MapView map=activity.map;
+        java.util.concurrent.atomic.AtomicInteger downloads=new java.util.concurrent.atomic.AtomicInteger();
+        map.tiles.source=url -> {
+            downloads.incrementAndGet();
+            if (url.endsWith("/planet"))
+                return "{\"tiles\":[\"https://tiles.openfreemap.org/test/{z}/{x}/{y}.pbf\"]}".getBytes("UTF-8");
+            String key=url.substring(url.indexOf("/test/")+6).replace('/','-');
+            return Tiles.read(new java.io.FileInputStream("tests/data/"+key+".gz"));
+        };
+        Geo center=Geo.fromWorld(8711.0/16384,5745.0/16384);
+        java.util.List<Trips.Venue> venues=VenueFinder.nearby(map.tiles,center);
+        assertEquals(5,downloads.get());
+        assertTrue(venues.size()>=3);
+        assertTrue(venues.stream().anyMatch(v -> v.kind.equals("cinema")));
+        assertFalse(venues.stream().anyMatch(v -> v.kind.equals("restaurant")));
+        Trips.Venue v=venues.stream().min(java.util.Comparator.comparingDouble(
+                item -> item.point.km(center))).get();
+        double x=Geo.x(v.point.lon),y=Geo.y(v.point.lat);
+        activity.place(0,Geo.fromWorld(x-.000009,y),"A");
+        activity.place(1,Geo.fromWorld(x+.000009,y),"B");
+        activity.trips.routing.source=url -> { throw new AssertionError("Unexpected OSRM call"); };
+        map.zoom=16;
+        map.focus(v.point);
+        press(R.string.recommend);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> activity.meeting.points[2]!=null);
+        assertTrue(venues.stream().anyMatch(item -> item.name.equals(activity.names[2])));
+        assertEquals(5,downloads.get());
+        map.zoom=16;
+        map.focus(activity.meeting.points[2]);
+        draw("venue");
+        assertTrue(Math.abs(map.px(activity.meeting.points[2])-map.getWidth()/2f)<1);
+        activity.trips.details.performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        android.widget.TextView detail=ShadowAlertDialog.getLatestAlertDialog().findViewById(android.R.id.message);
+        assertTrue(detail.getText().toString().contains("20%"));
+    }
+
+    @Test public void oldRecommendationCannotOverwriteManualC() throws Exception {
+        startTrips();
+        java.util.concurrent.CountDownLatch started=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+        activity.trips.places=center -> {
+            started.countDown();
+            try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+            done.countDown();
+            return java.util.Collections.singletonList(new Trips.Venue("旧","cinema",center));
+        };
+        press(R.string.recommend);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        assertTrue(started.await(2,TimeUnit.SECONDS));
+        activity.place(2,new Geo(.001,0),"手选");
+        assertTrue(done.await(2,TimeUnit.SECONDS));
+        Thread.sleep(60);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("手选",activity.names[2]);
+    }
+
+    @Test public void emptyBatchDoesNotReplaceC() throws Exception {
+        startTrips();
+        activity.place(2,new Geo(.001,0),"手选");
+        activity.trips.places=center -> java.util.Collections.emptyList();
+        press(R.string.recommend);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> {
+            android.widget.TextView message=ShadowAlertDialog.getLatestAlertDialog().findViewById(android.R.id.message);
+            return message!=null && activity.getString(R.string.no_venues).equals(message.getText().toString());
+        });
+        assertEquals("手选",activity.names[2]);
+    }
+    @Test public void outsideRangeNeedsAdditionalConsentAndSingleVenueCanUndo() throws Exception {
+        startTrips();
+        activity.trips.places=center -> java.util.Collections.singletonList(
+                new Trips.Venue("唯一影院","cinema",new Geo(0,.006)));
+        press(R.string.recommend);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        awaitResult(() -> {
+            android.widget.TextView message=ShadowAlertDialog.getLatestAlertDialog().findViewById(android.R.id.message);
+            return message!=null && activity.getString(R.string.outside).equals(message.getText().toString());
+        });
+        assertNull(activity.meeting.points[2]);
+        respond(AlertDialog.BUTTON_POSITIVE);
+        assertEquals("唯一影院",activity.names[2]);
+        press(R.string.recommend);
+        press(R.string.undo);
+        assertNull(activity.meeting.points[2]);
+    }
 }

@@ -1,0 +1,47 @@
+<resources>
+    <string name="car_mode">Driving</string>
+    <string name="direct_mode">Straight line</string>
+    <string name="query_drive">Check drive</string>
+    <string name="update_drive">Refresh</string>
+    <string name="meters">%1$d m</string>
+    <string name="kilometers">%1$.2f km</string>
+    <string name="road_leg">%1$s · %2$d min</string>
+    <string name="unreachable">No route</string>
+    <string name="drive_pick">Pick %1$s on the map</string>
+    <string name="drive_ready">Ready for both trips</string>
+    <string name="drive_estimate">OSRM · No live traffic</string>
+    <string name="choose_starts">Choose both starting points first</string>
+    <string name="no_center">Cannot locate a midpoint for these points</string>
+    <string name="suggest_title">Suggest a venue</string>
+    <string name="car_consent" formatted="false">Load entertainment venues near the midpoint from OpenFreeMap. Send both starts and up to 12 candidate coordinates to the OSRM demo. Both services see your IP. Compare time (50%), road distance (30%) and straight distance (20%). No live traffic. Sets C. Tap Suggest again to shuffle.</string>
+    <string name="direct_consent">Load venues near the midpoint from OpenFreeMap, which sees the area and your IP. Compare distances locally and set C. Tap Suggest again to shuffle, or Undo to go back.</string>
+    <string name="drive_consent">Send the coordinates of A, B and C to the OSRM demo service. It can see your IP. Road distances and estimates exclude live traffic.</string>
+    <string name="continue_trip">Confirm</string>
+    <string name="finding">Comparing venues near the midpoint…</string>
+    <string name="routing">Checking both drives…</string>
+    <string name="no_venues">No listed venues nearby. Choose C manually or adjust the starting points.</string>
+    <string name="no_paired_route">No venue was reachable by both drivers. Try other starting points or straight distance.</string>
+    <string name="trip_error">Map or driving data unavailable. Check your connection and try again. Your points are unchanged.</string>
+    <string name="recommend">Suggest</string>
+    <string name="undo">Undo</string>
+    <string name="outside" formatted="false">No venue meets the 20% balance limit. Try the closest alternatives?</string>
+    <string name="allow_alternative">Try alternatives</string>
+    <string name="only_one">Only one match. Undo or choose C manually.</string>
+    <string name="gap_caption">%1$s · Gap %2$.0f%%  ⓘ</string>
+    <string name="in_range">Within range · %1$d venues</string>
+    <string name="alternatives">Outside range · %1$d alternatives</string>
+    <string name="line_rule">Distance gap divided by combined distance must be at most 20%%. Closer and shorter trips score higher.</string>
+    <string name="car_rule">Each gap is the difference divided by the total. Weights are time 50%%, road distance 30%%, straight distance 20%%. A gap up to 20%% qualifies. Balanced, shorter trips score higher.</string>
+    <string name="leg_a">Me · %1$s</string>
+    <string name="leg_b">Them · %1$s</string>
+    <string name="car_credit">OSRM demo estimates exclude live traffic. Check opening hours. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</string>
+    <string name="line_credit">Check opening hours. OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors.</string>
+    <string name="cinema">Cinema</string>
+    <string name="karaoke">Karaoke</string>
+    <string name="bowling">Bowling</string>
+    <string name="theatre">Performing arts</string>
+    <string name="arts">Exhibition</string>
+    <string name="escape">Escape room</string>
+    <string name="arcade">Arcade</string>
+    <string name="leisure">Leisure</string>
+</resources>

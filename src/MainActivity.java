@@ -21,6 +21,7 @@ public final class MainActivity extends Activity {
     Geo devicePosition;
     final String[] names = new String[3];
     PlaceSearch search;
+    TripPanel trips;
     private boolean autoLocate;
 
     int dp(int v) { return Math.round(v*getResources().getDisplayMetrics().density); }
@@ -89,7 +90,7 @@ public final class MainActivity extends Activity {
         bar.addView(action("总览",v -> map.fit()));
         bar.addView(action("清空",v -> new AlertDialog.Builder(this)
                 .setMessage("清空所有已选位置？").setNegativeButton("取消",null)
-                .setPositiveButton("清空位置",(d,w)->{locator.stop(); meeting.clear(); java.util.Arrays.fill(names,null); refresh();}).show()));
+                .setPositiveButton("清空位置",(d,w)->{locator.stop(); trips.changed(); meeting.clear(); java.util.Arrays.fill(names,null); refresh();}).show()));
         root.addView(bar,-1,dp(52));
         FrameLayout frame = new FrameLayout(this);
         map = new MapView(this);
@@ -124,9 +125,12 @@ public final class MainActivity extends Activity {
 
         LinearLayout panel = stack(true);
         panel.setPadding(dp(12),0,dp(12),dp(10));
-        hint = text("",14,GREEN,true);
-        panel.addView(hint,-1,dp(37));
+        trips=new TripPanel(this);
+        hint = text("",13,GREEN,true);
+        hint.setMinHeight(dp(32));
+        trips.controls(panel);
         for (int i=0; i<3; i++) addRow(panel,i);
+        trips.recommendationBar(panel);
         LinearLayout summary = stack(false);
         for (int i=0; i<2; i++) {
             LinearLayout card = stack(true);
@@ -145,7 +149,7 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(panel);
         int h = getResources().getConfiguration().screenHeightDp;
-        root.addView(scroll,-1,dp(Math.min(284,Math.max(105,h/2))));
+        root.addView(scroll,-1,dp(Math.min(388,Math.max(130,(int)(h*.55)))));
         setContentView(root);
         frame.addOnLayoutChangeListener((v,l,t,r,b,oldL,oldT,oldR,oldB) -> {
             // Keep location and zoom controls apart on short landscape screens.
@@ -156,6 +160,7 @@ public final class MainActivity extends Activity {
             locateButton.setLayoutParams(lp);
         });
         if (state!=null) {
+            trips.driving=state.getBoolean("driving");
             for (int i=0; i<3; i++) {
                 double[] p = state.getDoubleArray("point"+i);
                 if (p!=null) meeting.points[i] = new Geo(p[0],p[1]);
@@ -192,6 +197,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop() {
         locator.stop();
+        trips.cancel();
         super.onStop();
     }
 
@@ -217,6 +223,7 @@ public final class MainActivity extends Activity {
         values[i].setEllipsize(android.text.TextUtils.TruncateAt.END);
         info.addView(values[i],-1,-2);
         row.addView(info,fill());
+        if (i==2) row.addView(action(getString(R.string.recommend),v -> trips.shuffle()));
         row.addView(action("搜索",v -> edit(i)));
         row.setOnClickListener(v -> {
             locator.stop();
@@ -233,6 +240,7 @@ public final class MainActivity extends Activity {
 
     void place(int i,Geo p,String name) {
         locator.stop();
+        trips.changed();
         names[i]=name;
         meeting.put(i,p);
         refresh();
@@ -251,6 +259,7 @@ public final class MainActivity extends Activity {
             rows[i].setBackground(bg);
             if (i<2) distances[i].setText(meeting.distance(i));
         }
+        trips.refresh();
         map.invalidate();
     }
 
@@ -326,6 +335,7 @@ public final class MainActivity extends Activity {
         }
         if (devicePosition!=null) state.putDoubleArray("device",new double[]{devicePosition.lat,devicePosition.lon});
         state.putBoolean("autoLocate",locator.pending());
+        state.putBoolean("driving",trips.driving);
         state.putInt("active",meeting.active);
         state.putDouble("x",map.cx);
         state.putDouble("y",map.cy);
@@ -336,6 +346,7 @@ public final class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (map!=null) map.tiles.close();
         if (locator!=null) locator.stop();
+        trips.close();
         search.close();
         super.onDestroy();
     }

@@ -48,6 +48,35 @@ public class GeoTest {
         }
         check(index.find("美国上海").isEmpty());
         check(index.find("纽约时报广场").isEmpty());
+        Geo west=new Geo(0,-.01), right=new Geo(0,.01);
+        check(Math.abs(Trips.middle(new Geo(0,179),new Geo(0,-179)).lon)==180);
+        check(Trips.middle(zero,new Geo(0,180))==null);
+        check(Trips.middle(west,right).km(zero)<1e-8);
+        check(Trips.middle(zero,zero).km(zero)==0);
+        Trips.Venue middle=new Trips.Venue("A","cinema",zero);
+        Trips.Venue edge=new Trips.Venue("B","theatre",new Geo(0,.002));
+        java.util.List<Trips.Option> shortlist=Trips.shortlist(west,right,java.util.Arrays.asList(
+                edge,middle,middle,new Trips.Venue("far","theatre",east)));
+        check(shortlist.size()==2 && shortlist.get(0).venue==middle);
+        check(shortlist.get(1).inRange() && Math.abs(shortlist.get(1).gap-.20)<1e-9);
+        Trips.Leg shortLeg=new Trips.Leg(2,600),longLeg=new Trips.Leg(3,900);
+        Trips.Option fair=new Trips.Option(edge,shortLeg,longLeg);
+        Trips.Option slow=new Trips.Option(middle,shortLeg,new Trips.Leg(2,2400));
+        Trips.Option missing=new Trips.Option(edge,null,longLeg);
+        java.util.List<Trips.Option> order=Trips.rank(west,right,java.util.Arrays.asList(slow,missing,fair),true);
+        check(order.size()==2 && order.get(0)==fair);
+        check(Math.abs(fair.gap-.2)<1e-9 && fair.inRange());
+        check(Math.abs(slow.gap-.3)<1e-9 && !slow.inRange());
+        Trips.Option mixed=new Trips.Option(edge,new Trips.Leg(1,90),new Trips.Leg(3,110));
+        mixed.measure(west,right,true);
+        check(Math.abs(mixed.gap-(.2*.2+.3*.5+.5*.1))<1e-9);
+        Trips.Option quick=new Trips.Option(middle,shortLeg,shortLeg);
+        Trips.Option detour=new Trips.Option(middle,longLeg,longLeg);
+        check(Trips.rank(west,right,java.util.Arrays.asList(detour,quick),true).get(0)==quick);
+        Trips.Leg still=new Trips.Leg(0,0);
+        Trips.Option same=new Trips.Option(middle,still,still);
+        same.measure(zero,zero,true);
+        check(same.gap==0);
         System.out.println(checks + " checks passed");
     }
 }

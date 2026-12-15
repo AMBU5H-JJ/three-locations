@@ -10,7 +10,7 @@ trap 'rm -rf "$work"' EXIT
 compile() {
     java -XX:TieredStopAtLevel=1 -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options "$@"
 }
-compile -d "$work/test" src/{Geo,Meeting,CityIndex}.java tests/GeoTest.java
+compile -d "$work/test" src/{Geo,Meeting,CityIndex,Trips}.java tests/GeoTest.java
 java -cp "$work/test" app.threelocations.GeoTest
 aapt2 compile --dir res -o "$work/resources.zip"
 aapt2 link -A assets "$work/resources.zip" -I "$platform" --manifest AndroidManifest.xml \

@@ -6,7 +6,7 @@
 
 # Three Locations
 
-**Which of you is farther from the café?** Mark two starting points and a meeting place on the map to compare straight-line distances side by side. To try another café, move just the meeting point.
+**Which of you is farther from the café?** Mark two starting points and a meeting place on the map to compare straight-line distances or estimated drives. To try another café, move just the meeting point.
 
 `Android 8.0+` · `v0.3.1` · `Java` · [Build the APK](#build-the-apk) · [Verification notes in Chinese](VERIFICATION.md)
 
@@ -24,7 +24,15 @@ Once all three points are set, the map fits them on screen and shows **A → C**
 
 Results are sorted by distance from your device or, if its location is unknown, from the map center. Up to 15 results are shown. A label may not mark the exact entrance.
 
-The dashed lines connect each starting point to C. The app uses the Haversine formula and a mean Earth radius of 6,371.0088 km to calculate the shortest distance along a sphere. Elevation, roads and traffic are excluded. The app does not calculate a midpoint, directions or travel times.
+## Trip modes and suggestions
+
+**Straight line** uses Haversine distances on a sphere of radius 6,371.0088 km. **Driving** hides the dashed lines. With A, B and C set, tap **Check drive** and confirm to see road distances and estimated minutes for both drivers. OSRM estimates exclude live traffic. There are no turn-by-turn directions.
+
+After selecting A and B, tap **Suggest** on row C. Confirm to find named leisure venues such as cinemas, karaoke, arcades, bowling and theaters. Tap the gap label for details. The first pick is the top result, then repeated taps shuffle the remaining options before starting a new cycle. **Undo** restores the previous C, viewport and drive estimates for up to 20 steps. Mode changes, manual edits, clearing or recreating the screen end the session.
+
+The app searches up to four level-14 OpenFreeMap vector tiles near the spherical midpoint, limited to 40% of the distance between starts with a 1.2–4 km radius. Coverage and opening hours are not guaranteed. Each gap is the absolute difference divided by the sum, or zero if both values are zero. Driving compares up to 12 candidates using estimated time (50%), road distance (30%) and straight-line distance (20%). Straight mode only uses direct distance. A gap of at most 20% qualifies. Ranking balances the gap (80%) with extra combined cost (20%). Shuffle includes up to six options. Out-of-range alternatives require separate consent.
+
+OpenFreeMap sees the midpoint tile area and IP. After confirmation the OSRM demo receives both starts and C or the candidate coordinates, and sees the IP. Shuffle and undo reuse route results. Map changes may load new tiles. Network failure leaves C unchanged.
 
 <details>
 <summary>Check the distances with sample coordinates</summary>
@@ -57,7 +65,7 @@ If loading fails, the app shows a message and can retry after about a minute. Yo
 
 **Map requests.** The vector layer reads tile templates from the [OpenFreeMap catalog](https://tiles.openfreemap.org/planet). The standard layer uses raster tiles from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) with an app identifier and HTTP caching under the [tile policy](https://operations.osmfoundation.org/policies/tiles/). Providers can see your IP address and the requested map area, including the area around a location fix. Pending requests may finish after a layer change, and cached tiles may remain. See [map credits](NOTICE.md).
 
-**Search on the P0 branch.** A button or keyboard submission matches cities and place names from already loaded vector tiles on the device. No search terms or device coordinates are sent for lookup. Searching triggers no tile downloads. Moving the map or selecting a result can still load tiles. The raster layer supports city lookup only. The layer menu includes map credits and license links.
+**Manual search.** A button or keyboard submission matches cities and place names from already loaded vector tiles on the device. No search terms or device coordinates are sent for lookup. Searching triggers no tile downloads. Moving the map or selecting a result can still load tiles. The raster layer supports city lookup only. The layer menu includes map credits and license links.
 
 Try 纽约, 美国洛杉矶, 旧金山 or 三藩市 for cities. For a business, zoom into the neighborhood first, wait for tiles to load and type its map name. Coverage depends on tile labels. There is no automatic translation, global address lookup or offline world map. Natural Earth city points are approximate. Web Mercator limits latitude to about ±85.0511°.
 
@@ -108,7 +116,7 @@ The UI test installs and cold-starts the APK, finds the map bounds in the UI hie
 - Keep stable code on `main`. Develop on feature branches and review diffs, build logs and test screenshots before merging. Follow the [release checklist](CONTRIBUTING.md). The owner decides repository visibility and licensing.
 - The Android workflow skips its job by default. After verifying runner permissions and checking that compute and storage will incur no charges, an administrator can set the Actions variable `ANDROID_FREE_CI` to `true`. The variable does not cap costs. Pushes, pull requests and manual runs from the default branch can trigger the workflow.
 - In **Actions → Android**, select a run and download the archive beginning with `android-` under **Artifacts**. Artifacts expire after three days. A skipped job provides no test result. Never upload debug keys or real user data.
-- The archive contains a fixed-format `run.log` with step outcomes and the debug APK SHA-256 when built. A successful build adds the APK. Passing JVM tests add nine app-only screenshots from fixed fixtures. Emulator failures retain earlier successful outputs. Run `python3 -m unittest discover -s tests` to check artifact privacy.
+- The archive contains a fixed-format `run.log` with step outcomes and the debug APK SHA-256 when built. A successful build adds the APK. Passing JVM tests add eleven app-only screenshots from fixed fixtures. Emulator failures retain earlier successful outputs. Run `python3 -m unittest discover -s tests` to check artifact privacy.
 - Test APKs use a temporary debug signature. Android blocks updates signed with a different key. Uninstalling clears local data. Before release, test on physical devices and sign with a protected, persistent release key.
 
 ## Phosphor artwork

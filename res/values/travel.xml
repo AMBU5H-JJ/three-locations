@@ -1,0 +1,47 @@
+<resources>
+    <string name="car_mode">实际车程</string>
+    <string name="direct_mode">直线距离</string>
+    <string name="query_drive">查车程</string>
+    <string name="update_drive">重新查询</string>
+    <string name="meters">%1$d 米</string>
+    <string name="kilometers">%1$.2f 公里</string>
+    <string name="road_leg">%1$s · %2$d 分钟</string>
+    <string name="unreachable">无可行路线</string>
+    <string name="drive_pick">点击地图设置%1$s</string>
+    <string name="drive_ready">三点已选，可查询两人车程</string>
+    <string name="drive_estimate">OSRM 估算 · 不含实时路况</string>
+    <string name="choose_starts">请先设置 A 和 B 两个出发点</string>
+    <string name="no_center">这两个点的中间区域无法确定，请重新选点</string>
+    <string name="suggest_title">推荐见面地点</string>
+    <string name="car_consent" formatted="false">先从 OpenFreeMap 获取两地中间区域的娱乐场所，再将 A、B 和最多 12 个候选点的坐标发给 OSRM 演示服务。两家服务均可看到 IP。按预计时间 50%、道路距离 30%、直线距离 20% 比较，不含实时路况。确认后自动设置 C，再点推荐可换一个。</string>
+    <string name="direct_consent">从 OpenFreeMap 获取两地中间区域的娱乐场所，服务方可看到区域和 IP。按两人的直线距离在本机比较。确认后自动设置 C，再点推荐可换一个，支持撤销。</string>
+    <string name="drive_consent">将 A、B、C 三点坐标发送给 OSRM 演示服务，服务方可看到你的 IP。按道路估算距离和驾驶时间，不含实时路况。</string>
+    <string name="continue_trip">确认查询</string>
+    <string name="finding">正在比较中间区域的娱乐场所…</string>
+    <string name="routing">正在计算两人车程…</string>
+    <string name="no_venues">中间区域没有找到已收录的娱乐场所。可以手动选 C，或调整两个出发点后重试。</string>
+    <string name="no_paired_route">未找到双方都能驾车到达的候选地点。请调整出发点或切换直线距离。</string>
+    <string name="trip_error">暂时无法获取地图或车程数据。请检查网络后重试，已选位置未变。</string>
+    <string name="recommend">推荐</string>
+    <string name="undo">撤销</string>
+    <string name="outside" formatted="false">没有候选点符合两人差距不超过 20% 的条件。是否从差距较小的备选场所中换选？</string>
+    <string name="allow_alternative">使用备选</string>
+    <string name="only_one">这批只有这一个地点，可以撤销或手动选点</string>
+    <string name="gap_caption">%1$s · 差距 %2$.0f%%  ⓘ</string>
+    <string name="in_range">推荐范围内 · 本轮 %1$d 个地点</string>
+    <string name="alternatives">超出推荐范围 · 本轮 %1$d 个备选</string>
+    <string name="line_rule">两人直线距离之差除以总距离，20%% 以内入选。距离越接近、合计越短越靠前。</string>
+    <string name="car_rule">每项差距为两人差值除以合计。预计驾驶时间占 50%%、道路距离占 30%%、直线距离占 20%%。综合差距在 20%% 以内入选，优先均衡且少绕路的地点。</string>
+    <string name="leg_a">我 · %1$s</string>
+    <string name="leg_b">对方 · %1$s</string>
+    <string name="car_credit">OSRM 演示服务估算，不含实时路况。地点来自 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors，营业情况请自行确认。</string>
+    <string name="line_credit">地点来自 OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors，营业情况请自行确认。</string>
+    <string name="cinema">电影院</string>
+    <string name="karaoke">KTV</string>
+    <string name="bowling">保龄球</string>
+    <string name="theatre">剧场与演出</string>
+    <string name="arts">展馆</string>
+    <string name="escape">密室逃脱</string>
+    <string name="arcade">游戏厅</string>
+    <string name="leisure">娱乐休闲</string>
+</resources>

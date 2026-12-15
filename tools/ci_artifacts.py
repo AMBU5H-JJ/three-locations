@@ -8,7 +8,7 @@ import tempfile
 STAGES = ("privacy", "sdk", "build", "jvm", "emulator")
 OUTCOMES = {"success", "failure", "skipped", "cancelled"}
 VIEWS = ("start", "result", "edited", "search", "vector-seams", "vector-cached",
-         "vector-streets", "vector-zoom", "vector-meeting")
+         "vector-streets", "vector-zoom", "vector-meeting", "driving", "venue")
 
 
 def stage(build, parent, outcomes):

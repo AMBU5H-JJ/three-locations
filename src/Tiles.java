@@ -96,7 +96,7 @@ final class Tiles {
         if (complete) failed=false;
     }
 
-    private synchronized void installCache() throws IOException {
+    synchronized void installCache() throws IOException {
         if (HttpResponseCache.getInstalled()==null)
             HttpResponseCache.install(new File(view.getContext().getCacheDir(),"tiles"),48L<<20);
     }
@@ -150,7 +150,7 @@ final class Tiles {
         String base=catalog();
         if (Integer.parseInt(key.split("/")[0])>maxZoom) return null;
         VectorTile tile=VectorTile.decode(source.download(base+key));
-        vectors.put(key,tile);
+        if (!pool.isShutdown()) vectors.put(key,tile);
         return tile;
     }
 
